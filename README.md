@@ -54,7 +54,7 @@
 ## 使用条件
 
 - **手机**：Android 10 及以上。CarWith 来源需要带 CarWith 的小米手机。
-- **车机**：支持**亿连（EasyConnection / CarBitLink）**手机互联。
+- **车机**：支持**亿连**（EasyConnection / CarBitLink）手机互联。
 - **Root**：只有谷歌地图需要。用途和恢复方法见[权限说明](docs/使用教程.md#5-权限用途与恢复)。
 
 ## 更多文档
