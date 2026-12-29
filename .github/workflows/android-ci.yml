@@ -1,0 +1,73 @@
+name: Android CI
+
+# Auto-labels each run in the Actions list instead of a generic "Android
+# CI" repeated for every single run: a PR build names itself after the PR
+# (number + title), anything else after the branch and short commit.
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+    && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title)
+    || format('{0} @ {1}', github.ref_name, github.sha) }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Install required SDK platform/build-tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # 可选：在仓库 Secrets 里配置正式签名；没有配置时用仓库自带的调试签名，同样可以安装。
+      - name: Release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PROPERTIES" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore.properties
+          fi
+
+      - name: Test and build
+        run: ./gradlew :carlife:test :protocol:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Checksums
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk dist/
+          cd dist && sha256sum *.apk | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HamzaCarLink-apk
+          path: dist
+          retention-days: 30
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: "**/build/reports/tests"

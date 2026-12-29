@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  车机作为 USB 主机，把手机切到配件模式并报出自己的厂商和型号。
+  开源项目的实车记录只见过 Carbit / CarbitDriverOversea；国内车机的型号未知，
+  所以不写 model，匹配该厂商的任意型号。Neusoft 一项用于 QDLink 车机。
+-->
+<resources>
+    <usb-accessory manufacturer="Carbit" />
+    <usb-accessory
+        manufacturer="Neusoft"
+        model="QDriveLink" />
+</resources>

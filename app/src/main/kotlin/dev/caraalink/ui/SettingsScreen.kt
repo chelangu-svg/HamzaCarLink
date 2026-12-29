@@ -1,0 +1,195 @@
+package dev.caraalink.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.link.TouchCalibration
+import dev.caraalink.root.RootShell
+import dev.caraalink.root.RootTweak
+import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.AppSettings.AudioOutput
+import dev.caraalink.video.ScaleMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SettingsPage { CALIBRATION, ROOT }
+
+@Composable
+fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类设置在下次连接时生效") {
+    val c = LocalContext.current
+    Section("画面") {
+        ChoiceRow("分辨率", "车机输出始终按车机要求；这里限制的是向 CarWith 请求的画面", listOf(
+            Choice(0, "跟随车机", "最清晰"), Choice(1080, "最高 1080P"), Choice(720, "最高 720P", "手机发热或卡顿时选用"), Choice(480, "最高 480P"),
+        ), AppSettings.sourceShortEdge(c)) { AppSettings.setSourceShortEdge(c, it) }
+        RowDivider()
+        ChoiceRow("帧率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 30"), Choice(30, "30 帧"), Choice(60, "60 帧", "需要车机跟得上")),
+            AppSettings.frameRateOverride(c) ?: 0) { AppSettings.setFrameRateOverride(c, it) }
+        RowDivider()
+        ChoiceRow("视频码率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 6 Mbps"), Choice(4000, "4 Mbps"), Choice(6000, "6 Mbps"), Choice(8000, "8 Mbps"), Choice(12000, "12 Mbps")),
+            AppSettings.bitrateOverrideKbps(c) ?: 0) { AppSettings.setBitrateOverrideKbps(c, it) }
+        RowDivider()
+        ChoiceRow("画面比例", null, listOf(
+            Choice(ScaleMode.FIT, "完整显示", "比例不同时留黑边"), Choice(ScaleMode.FILL, "铺满裁切", "边缘可能被裁掉"), Choice(ScaleMode.STRETCH, "拉伸铺满", "画面会变形"),
+        ), AppSettings.scaleMode(c)) { AppSettings.setScaleMode(c, it) }
+        RowDivider()
+        ChoiceRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准"), Choice(125, "大"), Choice(150, "特大")),
+            AppSettings.appScale(c)) { AppSettings.setAppScale(c, it) }
+        RowDivider()
+        SwitchRow("硬件编码", "关闭后改用软件编码，仅用于排查花屏", AppSettings.hardwareEncoder(c)) { AppSettings.setHardwareEncoder(c, it) }
+        RowDivider()
+        SwitchRow("视频直通（实验）", "尺寸一致时把 CarWith 的视频原样送给车机，延迟和发热更低；车机黑屏或花屏请关闭", AppSettings.passthrough(c)) { AppSettings.setPassthrough(c, it) }
+    }
+    Section("触控") {
+        ValueRow("触控坐标校准", if (AppSettings.touchCalibration(c).isIdentity) "未校准" else "已校准") { onOpen(SettingsPage.CALIBRATION) }
+        RowDivider()
+        SwitchRow("多点触控（实验）", "需要车机屏幕上报多个触点；单指操作异常请关闭", AppSettings.multiTouch(c)) { AppSettings.setMultiTouch(c, it) }
+    }
+    Section("声音") {
+        ChoiceRow("音频输出方式", "声音从手机经车载蓝牙播放，电话由系统蓝牙处理", listOf(
+            Choice(AudioOutput.AUTO, "自动", "音乐应用已经直接出声时，不再重复播放"),
+            Choice(AudioOutput.APP, "由HamzaCarLink播放", "播放 CarWith 送来的全部声音"),
+            Choice(AudioOutput.NATIVE_ONLY, "由音乐应用直接播放", "HamzaCarLink不出声"),
+        ), AppSettings.audioOutput(c)) { AppSettings.setAudioOutput(c, it) }
+    }
+    Section("连接") {
+        SwitchRow("自动连接", "插上车机，或打开应用时，自动开始", AppSettings.autoConnect(c)) { AppSettings.setAutoConnect(c, it) }
+        RowDivider()
+        SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c)) { AppSettings.setAutoReconnect(c, it) }
+    }
+    BackgroundSection(c)
+    Section("高级") {
+        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要") { onOpen(SettingsPage.ROOT) }
+    }
+    Section("调试日志") {
+        SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c)) { AppSettings.setVerboseLogging(c, it) }
+        RowDivider()
+        SwitchRow("画面上显示帧率", null, AppSettings.debugOverlay(c)) { AppSettings.setDebugOverlay(c, it) }
+        RowDivider()
+        ValueRow("导出日志", "分享", "包含手机型号和车机信息，分享前请确认对象") {
+            runCatching { c.startActivity(Intent.createChooser(DiagnosticLogger(c, "share").shareAllLogsIntent(), "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        RowDivider()
+        ValueRow("清空日志", "清空") { DiagnosticLogger.clearAll(c); Toast.makeText(c, "日志已清空", Toast.LENGTH_SHORT).show() }
+    }
+}
+
+@SuppressLint("BatteryLife")
+@Composable
+private fun BackgroundSection(c: Context) {
+    // 用户从系统设置回来时重新读取。
+    var tick by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { tick++ } }
+    val exempt = remember(tick) { c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) == true }
+    val overlay = remember(tick) { Settings.canDrawOverlays(c) }
+    val autostart = remember { AUTOSTART.takeIf { it.resolveActivity(c.packageManager) != null } }
+    fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Toast.makeText(c, "系统没有提供这个页面", Toast.LENGTH_SHORT).show() } }
+    val self = Uri.parse("package:${c.packageName}")
+    Section("后台运行") {
+        ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，手机息屏时画面不中断") { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
+        RowDivider()
+        ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 CarWith") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
+        if (autostart != null) {
+            RowDivider()
+            ValueRow("自启动", "去设置", "HyperOS 需要单独允许") { open(Intent(autostart)) }
+        }
+        RowDivider()
+        ValueRow("应用权限", "去设置", "HyperOS 的“后台弹出界面”在其他权限里") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)) }
+    }
+}
+
+private val AUTOSTART = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+
+@Composable
+fun CalibrationScreen(onBack: () -> Unit) = Page("触控坐标校准", "推荐在车机上自动校准，这里用来微调", onBack, 24) {
+    val c = LocalContext.current
+    var cal by remember { mutableStateOf(AppSettings.touchCalibration(c)) }
+    val save = { v: TouchCalibration -> cal = v; AppSettings.setTouchCalibration(c, v) }
+    Section("自动校准") {
+        Text("首页把车联来源改成“测试画面”并连接车机，点画面中间的“触控校准”，依次点准两个十字，结果会自动保存。",
+            Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 14.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Section("手动微调") {
+        Tune("水平偏移", cal.offsetX, -0.2f..0.2f, "%+.1f%%", 100f) { save(cal.copy(offsetX = it)) }
+        Tune("垂直偏移", cal.offsetY, -0.2f..0.2f, "%+.1f%%", 100f) { save(cal.copy(offsetY = it)) }
+        Tune("水平缩放", cal.scaleX, 0.8f..1.2f, "%.3f", 1f) { save(cal.copy(scaleX = it)) }
+        Tune("垂直缩放", cal.scaleY, 0.8f..1.2f, "%.3f", 1f) { save(cal.copy(scaleY = it)) }
+        TextButton(onClick = { save(TouchCalibration.IDENTITY) }, Modifier.padding(horizontal = 8.dp)) { Text("恢复默认") }
+    }
+}
+
+@Composable
+private fun Tune(title: String, value: Float, range: ClosedFloatingPointRange<Float>, format: String, factor: Float, onChange: (Float) -> Unit) {
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Text("$title  ${format.format(value * factor)}", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+        Slider(value.coerceIn(range), onChange, valueRange = range)
+    }
+}
+
+@Composable
+fun RootScreen(onBack: () -> Unit) = Page("Root 权限管理", "每条命令都会原样列出，执行完即退出，不常驻", onBack, 24) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(AppSettings.rootEnabled(c)) }
+    var output by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun run(label: String, command: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { RootShell.run(command) }
+            output = "$label：${if (r.ok) "完成" else "失败（${r.code}）"}\n${r.output.ifBlank { "没有输出" }}"
+            busy = false
+        }
+    }
+    Section {
+        SwitchRow("使用 Root", "用来在车机上运行谷歌地图、在后台打开手机车联入口，以及执行下面的命令。关闭后不再调用 su", enabled) { on ->
+            if (!on) { enabled = false; AppSettings.setRootEnabled(c, false) } else scope.launch {
+                enabled = true
+                val ok = withContext(Dispatchers.IO) { RootShell.available() }
+                AppSettings.setRootEnabled(c, ok)
+                enabled = ok
+                output = if (ok) "已获得 Root 授权" else "没有获得 Root 授权，请在 KernelSU 或 Magisk 里允许“HamzaCarLink”"
+            }
+        }
+    }
+    if (enabled) RootTweak.all(c.packageName).forEach { t ->
+        Section(t.title) {
+            Text(t.why, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+            ValueRow("执行", if (busy) "执行中" else "执行", t.apply) { run(t.title, t.apply) }
+            RowDivider()
+            ValueRow("恢复", if (busy) "执行中" else "恢复", t.revert) { run("恢复" + t.title, t.revert) }
+        }
+    }
+    output?.let {
+        Section("结果") { Text(it, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface) }
+    }
+}

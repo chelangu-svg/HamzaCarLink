@@ -1,0 +1,227 @@
+package dev.caraalink
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.usb.UsbAccessory
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import dev.caraalink.connection.ConnectionPhase
+import dev.caraalink.connection.ConnectionSnapshot
+import dev.caraalink.connection.ConnectionStateHolder
+import dev.caraalink.diagnostics.CrashMarker
+import dev.caraalink.diagnostics.PerfStats
+import dev.caraalink.preview.PreviewActivity
+import dev.caraalink.service.UsbLinkForegroundService
+import dev.caraalink.settings.AppSettings
+import dev.caraalink.source.SourceCatalog
+import dev.caraalink.source.SourceId
+import dev.caraalink.ui.AboutScreen
+import dev.caraalink.ui.BottomNav
+import dev.caraalink.ui.CalibrationScreen
+import dev.caraalink.ui.Choice
+import dev.caraalink.ui.HelpScreen
+import dev.caraalink.ui.HomeActions
+import dev.caraalink.ui.HomeModel
+import dev.caraalink.ui.HomeScreen
+import dev.caraalink.ui.NEARBY_PERMISSION
+import dev.caraalink.ui.NearbyCarsScreen
+import dev.caraalink.ui.RootScreen
+import dev.caraalink.ui.SettingsPage
+import dev.caraalink.ui.SettingsScreen
+import dev.caraalink.ui.carToRetry
+import dev.caraalink.ui.homeUi
+import dev.caraalink.ui.isRepeatedAttach
+import dev.caraalink.ui.shouldAutoConnect
+import dev.caraalink.ui.startWireless
+import dev.caraalink.ui.theme.BridgeTheme
+import kotlinx.coroutines.delay
+
+enum class Screen { HOME, SETTINGS, ABOUT, HELP, NEARBY, CALIBRATION, ROOT }
+
+/** 唯一的主界面，也是系统把“车机已插入”事件送达的地方。 */
+class MainActivity : ComponentActivity() {
+    private var notice by mutableStateOf<String?>(null)
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        Log.i(TAG, "onCreate: action=${intent?.action}")
+        CrashMarker.consumeLastCrash(this)?.let { Toast.makeText(this, "上次运行异常退出：$it", Toast.LENGTH_LONG).show() }
+        ContextCompat.registerReceiver(this, usbPermission, IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        startOnAttach(intent, recreated = savedInstanceState != null)
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= 33) request(Manifest.permission.POST_NOTIFICATIONS)
+        setContent { BridgeTheme { App() } }
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(usbPermission)
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Log.i(TAG, "onNewIntent: action=${intent.action}")
+        startOnAttach(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!AppSettings.autoConnect(this) || !AppSettings.preferWireless(this) || AppSettings.outputLocal(this)) return
+        // 没有权限时扫描必然失败，等用户自己点无线连接再申请。
+        if (granted(NEARBY_PERMISSION) && shouldAutoConnect(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
+            startWireless(this)
+        }
+    }
+
+    @Composable
+    private fun App() {
+        var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+        val back = { screen = if (screen == Screen.CALIBRATION || screen == Screen.ROOT) Screen.SETTINGS else Screen.HOME }
+        BackHandler(enabled = screen != Screen.HOME) { back() }
+        Box(Modifier.fillMaxSize()) {
+            when (screen) {
+                Screen.HOME -> Home(onHelp = { screen = Screen.HELP }, onPickCar = { screen = Screen.NEARBY })
+                Screen.SETTINGS -> SettingsScreen { screen = if (it == SettingsPage.ROOT) Screen.ROOT else Screen.CALIBRATION }
+                Screen.ABOUT -> AboutScreen()
+                Screen.HELP -> HelpScreen(back)
+                Screen.NEARBY -> NearbyCarsScreen(back) { screen = Screen.HOME }
+                Screen.CALIBRATION -> CalibrationScreen(back)
+                Screen.ROOT -> RootScreen(back)
+            }
+            val tabs = listOf(Screen.HOME, Screen.SETTINGS, Screen.ABOUT)
+            if (screen in tabs) BottomNav(listOf("首页", "设置", "关于"), tabs.indexOf(screen), Modifier.align(Alignment.BottomCenter)) { screen = tabs[it] }
+        }
+    }
+
+    @Composable
+    private fun Home(onHelp: () -> Unit, onPickCar: () -> Unit) {
+        var snapshot by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
+        DisposableEffect(Unit) {
+            val l: (ConnectionSnapshot) -> Unit = { s -> runOnUiThread { snapshot = s } }
+            ConnectionStateHolder.addListener(l)
+            onDispose { ConnectionStateHolder.removeListener(l) }
+        }
+        var fps by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { fps = PerfStats.mirrorFps; delay(1000) } }
+        var version by remember { mutableIntStateOf(0) }
+        val changed = { block: () -> Unit -> block(); notice = null; version++ }
+        val sources = remember(version, snapshot.link) { SourceCatalog.list(this).map { Choice(it.id, it.id.title, it.note, it.ready) } }
+        val streaming = snapshot.phase == ConnectionPhase.STREAMING
+        val model = remember(version, snapshot, fps, notice) {
+            HomeModel(
+                ui = homeUi(snapshot),
+                sources = sources,
+                source = AppSettings.source(this),
+                local = AppSettings.outputLocal(this),
+                wireless = AppSettings.preferWireless(this),
+                carName = AppSettings.wirelessCar(this)?.name,
+                resolution = snapshot.videoSize?.let { "${it.first} × ${it.second}" } ?: "连接后显示",
+                fps = if (streaming) "$fps fps" else "连接后显示",
+                notice = notice,
+            )
+        }
+        HomeScreen(model, HomeActions(
+            onStart = { start(onPickCar) },
+            onStop = { startService(Intent(this, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_STOP)) },
+            onSource = { id ->
+                changed { AppSettings.setSource(this, id) }
+                if (id == SourceId.ANDROID_AUTO) request(Manifest.permission.RECORD_AUDIO)
+            },
+            onLocal = { changed { AppSettings.setOutputLocal(this, it) } },
+            onWireless = { changed { AppSettings.setPreferWireless(this, it) } },
+            onPickCar = onPickCar,
+            onHelp = onHelp,
+        ))
+    }
+
+    private fun start(pickCar: () -> Unit) {
+        notice = null
+        val chosen = SourceCatalog.list(this).firstOrNull { it.id == AppSettings.source(this) }
+        if (chosen == null || !chosen.ready) {
+            notice = chosen?.note ?: "当前来源不可用，请换一个"
+            return
+        }
+        when {
+            AppSettings.outputLocal(this) -> startActivity(Intent(this, PreviewActivity::class.java))
+            AppSettings.preferWireless(this) -> {
+                val car = carToRetry(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this))
+                if (car == null || !granted(NEARBY_PERMISSION)) pickCar() else startWireless(this, car.address, car.name)
+            }
+            else -> startCable()
+        }
+    }
+
+    private fun startCable() {
+        val usb = getSystemService(UsbManager::class.java)
+        val accessory = usb.accessoryList?.firstOrNull()
+        when {
+            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开亿连或手机互联页面。"
+            usb.hasPermission(accessory) -> startCableSession(accessory)
+            else -> usb.requestPermission(accessory, PendingIntent.getBroadcast(this, 1,
+                Intent(ACTION_USB_PERMISSION).setPackage(packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+    }
+
+    private val usbPermission = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) startCable()
+            else notice = "没有获得 USB 权限，请重试并点“确定”"
+        }
+    }
+
+    private fun startOnAttach(intent: Intent?, recreated: Boolean = false) {
+        if (intent?.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (isRepeatedAttach(recreated || fromRecents, ConnectionStateHolder.snapshot)) return
+        @Suppress("DEPRECATION")
+        val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY) ?: return
+        if (!AppSettings.autoConnect(this)) {
+            notice = "已识别车机，点“开始连接”"
+            return
+        }
+        startCableSession(accessory)
+    }
+
+    private fun startCableSession(accessory: UsbAccessory) {
+        startForegroundService(Intent(this, UsbLinkForegroundService::class.java)
+            .setAction(UsbLinkForegroundService.ACTION_START_SESSION)
+            .putExtra(UsbManager.EXTRA_ACCESSORY, accessory))
+    }
+
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    private fun request(permission: String) { if (!granted(permission)) askPermissions.launch(arrayOf(permission)) }
+
+    private companion object {
+        const val TAG = "MainActivity"
+        const val ACTION_USB_PERMISSION = "dev.caraalink.USB_PERMISSION"
+    }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HamzaCarLink</string>
+
+    <string name="notif_channel">Android Auto 提醒</string>
+    <string name="notif_needs_tap_title">Android Auto 需要点一下</string>
+    <string name="notif_needs_tap_text">车机已连接。点按后选 ⋮ → 启动车机服务器。</string>
+    <string name="notif_not_responding_title">Android Auto 没有响应</string>
+    <string name="notif_not_responding_text">点按后选 ⋮ → 停止车机服务器，再重新启动。</string>
+    <string name="notif_open_aa">打开 Android Auto</string>
+
+    <string name="fgs_channel">车机连接</string>
+    <string name="fgs_connecting">正在连接车机…</string>
+    <string name="fgs_connected">已连接车机</string>
+    <string name="fgs_problem">连接中断，正在重试…</string>
+    <string name="fgs_stop">断开</string>
+    <string name="fgs_connected_wireless">已无线连接 %1$s</string>
+    <string name="fgs_reconnecting_wireless">正在重新连接 %1$s…</string>
+    <string name="wireless_open_to_reconnect">打开HamzaCarLink，重新连接 %1$s</string>
+</resources>
