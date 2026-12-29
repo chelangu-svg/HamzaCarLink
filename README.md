@@ -9,9 +9,7 @@
 
 把手机自带的 CarWith 或谷歌地图送到原厂车机，并用车机触摸操作。
 
-[![下载](https://img.shields.io/github/v/release/chelangu-svg/HamzaCarLink?label=%E4%B8%8B%E8%BD%BD&color=0B2A6B)](https://github.com/chelangu-svg/HamzaCarLink/releases/latest)
 [![构建](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml/badge.svg)](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml)
-[![许可](https://img.shields.io/badge/license-GPL--3.0-0B2A6B)](LICENSE)
 
 [**下载安装**](https://github.com/chelangu-svg/HamzaCarLink/releases/latest) · [使用教程](docs/使用教程.md) · [故障排查](docs/使用教程.md#7-故障排查) · [更新记录](CHANGELOG.md)
 
