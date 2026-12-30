@@ -1,5 +1,9 @@
 # 更新记录
 
+## 未发布
+
+- 修复开启“视频直通（实验）”时，刚出画面的一小段时间点击没有反应
+
 ## [1.3.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3.1)
 
 - “关于”页更简洁：去掉项目列表，只留检查更新和许可

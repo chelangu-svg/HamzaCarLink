@@ -163,7 +163,13 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
     override fun onVideo(unit: AccessUnit) {
         if (stopped || paused) return
         val s = size ?: return
+        // 画面层就绪后才能接收触摸。直通不经过这一层，也要等它，否则车机先有画面却点不动。
+        synchronized(decoderLock) {
+            if (surface == null) return
+            if (needKey && !unit.isKey) { client?.requestKeyFrame(); return }
+        }
         if (host.offerEncoded(unit.data, unit.isKey, s.width, s.height)) {
+            needKey = false
             if (!passthroughLogged) { passthroughLogged = true; host.log("passthrough: forwarding ${app.label} H.264 without re-encoding") }
             return
         }
