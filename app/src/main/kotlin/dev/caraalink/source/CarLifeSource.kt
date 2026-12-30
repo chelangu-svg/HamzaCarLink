@@ -45,11 +45,13 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
             host.showStatus(CarStatus("无法启动 ${app.label}", state.note(app)))
             return
         }
-        host.showStatus(CarStatus("正在启动 ${app.label}…", busy = true))
+        host.showStatus(if (app.guided) guide() else CarStatus("正在启动 ${app.label}…", busy = true))
         host.reportSource("正在启动 ${app.label}")
         launch()
         connect()
     }
+
+    private fun guide() = CarStatus("请在手机上点“开始连接”", app.guide.orEmpty(), button = "重新打开 ${app.label}") { launch() }
 
     private fun launch() = runCatching {
         launcher.execute { if (!stopped) CarLifeLauncher.open(context, app, host::log) }
@@ -60,7 +62,7 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         val (w, h) = sourceSize(c.width, c.height, AppSettings.sourceShortEdge(context))
         val request = VideoRequest(w, h, c.fps)
         requested = request
-        client = CarLifeClient(this, request, identity(), log = { host.log("carlife: $it") }).also { it.start() }
+        client = CarLifeClient(this, request, identity(), log = { host.log("carlife: $it") }, probe = app.guided).also { it.start() }
     }
 
     override fun onCanvasChanged() {
@@ -104,6 +106,12 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
 
     override fun onListenerMissing(waitedMs: Long) {
         if (stopped) return
+        if (app.guided) {
+            // 用户可能正在那一页上操作，不能自动把入口再弹一次。
+            host.log("${app.label} not listening after ${waitedMs}ms -- waiting for the user")
+            if (!paused) host.showStatus(guide())
+            return
+        }
         host.log("${app.label} not listening after ${waitedMs}ms -- opening the entry again")
         if (!paused) host.showStatus(CarStatus(
             "${app.label} 还没有响应",

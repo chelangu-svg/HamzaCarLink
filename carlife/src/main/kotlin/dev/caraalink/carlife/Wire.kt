@@ -42,6 +42,8 @@ object Msg {
     /** 手机上报各模块（导航、音乐、语音等）是否开启。 */
     const val MODULE_STATUS = 0x10026
     const val MODULE_CONTROL = 0x18028
+    /** 旧版明文协议里，手机确认收到功能列表。 */
+    const val MD_FEATURE_ACK = 0x10022
     const val HU_GO_TO_FOREGROUND = 0x18025
     const val HU_STATISTIC_INFO = 0x18027
     const val HU_AUTH_REQUEST = 0x18048

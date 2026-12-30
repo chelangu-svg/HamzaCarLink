@@ -28,8 +28,8 @@ object SourceCatalog {
     }
 
     fun create(id: SourceId, host: SourceHost): ProjectionSource = when (id) {
-        SourceId.CARWITH -> CarLifeSource(host, CarLifeApp.XIAOMI)
-        SourceId.OPPO_CAR -> CarLifeSource(host, CarLifeApp.OPPO)
+        SourceId.CARWITH, SourceId.OPPO_CAR, SourceId.VIVO_JOVI, SourceId.HONOR_AUTO, SourceId.SAMSUNG_CARLINK, SourceId.BAIDU_CARLIFE ->
+            CarLifeSource(host, CarLifeApp.entries.first { it.source == id })
         SourceId.GOOGLE_MAPS -> AppSource(host, AppSource.GOOGLE_MAPS, "谷歌地图")
         SourceId.ANDROID_AUTO -> AndroidAutoSource(host)
         SourceId.TEST_PATTERN -> TestPatternSource(host)

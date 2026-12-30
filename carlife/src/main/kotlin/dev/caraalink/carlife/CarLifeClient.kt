@@ -79,6 +79,11 @@ class CarLifeClient(
     private val ports: CarLifePorts = CarLifePorts(),
     private val host: String = "127.0.0.1",
     private val timing: CarLifeTiming = CarLifeTiming(),
+    /**
+     * 对方是哪一版 CarLife 不确定（小米、OPPO 之外的系统组件）：自动试版本，并且只要求命令通道先通，
+     * 其余通道可能要等协商完才开放。
+     */
+    private val probe: Boolean = false,
     private val log: (String) -> Unit = {},
 ) {
     @Volatile private var stopped = false
@@ -119,6 +124,7 @@ class CarLifeClient(
         var waitingSince = now()
         var nextMissingAt = timing.listenerMissingMs
         var throttle = 0L
+        val picker = DialectPicker(probe)
         while (!stopped) {
             val sockets = try {
                 dialAll()
@@ -137,13 +143,14 @@ class CarLifeClient(
                 continue
             }
             number++
-            log("round #$number: seven channels connected")
+            log("round #$number: ${sockets.size} channels connected, trying CarLife ${picker.current.major}.${picker.current.minor}")
             setState(CarLifeState.HANDSHAKING, null)
-            val r = Round(sockets)
+            val r = Round(sockets, picker.current)
             round = r
             if (stopped) r.end("已停止")
             val reason = r.run()
             round = null
+            picker.ended(r.outcome())
             log("round #$number ended: $reason")
             runCatching { listener.onRoundEnded(reason) }
             if (stopped) return
@@ -161,7 +168,7 @@ class CarLifeClient(
         val open = ArrayList<Socket>()
         try {
             var deadline = 0L
-            for (port in ports.all) {
+            for (port in if (probe) ports.all.take(1) else ports.all) {
                 while (true) {
                     if (stopped) throw IOException("stopped")
                     try {
@@ -195,17 +202,15 @@ class CarLifeClient(
 
     private fun now() = System.nanoTime() / 1_000_000
 
-    private inner class Round(private val sockets: List<Socket>) {
-        private val cmd = sockets[0]
-        private val video = sockets[1]
-        private val ctrl = sockets[5]
-        private val handshake = Handshake(identity, request, log)
+    private inner class Round(connected: List<Socket>, private val dialect: Dialect) {
+        private val sockets = connected.toMutableList()
+        private val cmd = connected[0]
+        private val handshake = Handshake(identity, request, log, dialect = dialect)
         private val finished = CountDownLatch(1)
         private val reason = AtomicReference<String>()
         private val startedAt = now()
 
         private val cmdLock = Any()
-        private val videoLock = Any()
         private val resetLock = Any()
         private var lastReset = 0L
         @Volatile private var videoStartAt = 0L
@@ -216,26 +221,58 @@ class CarLifeClient(
             onUnit = ::onUnit,
         )
         @Volatile private var lastVideoAt = 0L
+        @Volatile private var videoSocket: Socket? = null
 
         private val gesture = TouchGesture()
         private val ctrlQueue = LinkedBlockingDeque<Frame>()
 
+        fun outcome() = DialectPicker.Round(sawKey, handshake.sawAuthentication, handshake.versionRejected, !handshake.started)
+
+        /** 取得一个通道：已经连好就直接用；试探模式下等对方开放端口。 */
+        private fun channel(index: Int): Socket {
+            synchronized(sockets) { if (!probe) return sockets[index] }
+            while (true) {
+                try {
+                    val s = dial(ports.all[index])
+                    synchronized(sockets) {
+                        if (finished.count == 0L) { runCatching { s.close() }; throw InterruptedException() }
+                        sockets += s
+                    }
+                    return s
+                } catch (e: IOException) {
+                    if (finished.await(200, TimeUnit.MILLISECONDS)) throw InterruptedException()
+                }
+            }
+        }
+
+        /** 声音和数据通道在试探模式下可有可无，断了就重连，不影响画面。 */
+        private fun spare(index: Int, body: (Socket) -> Unit) {
+            while (true) {
+                try { body(channel(index)) } catch (e: IOException) { if (!probe) throw e }
+                if (!probe) return
+                if (finished.await(500, TimeUnit.MILLISECONDS)) return
+            }
+        }
+
+        /** 明文协议没有密钥；加密协议在密钥到位之前的内容不可用。 */
+        private fun unseal(body: ByteArray): ByteArray? = handshake.cipher?.decrypt(body) ?: body.takeIf { dialect.plain }
+        private fun seal(body: ByteArray): ByteArray? = handshake.cipher?.encrypt(body) ?: body.takeIf { dialect.plain }
+
         fun run(): String {
             val threads = listOf(
                 worker("cmd", ::cmdLoop),
-                worker("video", ::videoLoop),
-                worker("media") { audioLoop(sockets[2], AudioLane.MEDIA) },
-                worker("tts") { audioLoop(sockets[3], AudioLane.TTS) },
-                worker("vr") { audioLoop(sockets[4], AudioLane.VR) },
-                worker("ctrl", ::ctrlLoop),
-                worker("ctrl-in") { drain(ctrl) },
-                worker("data") { drain(sockets[6]) },
+                worker("video") { channel(1).let { videoSocket = it; videoLoop(it) } },
+                worker("media") { spare(2) { audioLoop(it, AudioLane.MEDIA) } },
+                worker("tts") { spare(3) { audioLoop(it, AudioLane.TTS) } },
+                worker("vr") { spare(4) { audioLoop(it, AudioLane.VR) } },
+                worker("ctrl") { channel(5).let { ctrl -> worker("ctrl-in") { drain(ctrl) }; ctrlLoop(ctrl) } },
+                worker("data") { spare(6, ::drain) },
                 worker("tick", ::tickLoop),
             )
             while (true) {
                 try { finished.await(); break } catch (_: InterruptedException) { if (stopped) end("已停止") }
             }
-            sockets.forEach { runCatching { it.close() } }
+            synchronized(sockets) { sockets.forEach { runCatching { it.close() } } }
             threads.forEach { it.interrupt() }
             // 等旧线程全部退出再开新一轮，旧数据才不会混进来。
             val until = now() + 1_000
@@ -308,12 +345,12 @@ class CarLifeClient(
 
         // --- 视频通道 ---
 
-        private fun videoLoop() {
+        private fun videoLoop(video: Socket) {
             val input = video.getInputStream().framed()
             while (true) {
                 val f = Wire.readMedia(input)
                 if (f.type != Msg.VIDEO_DATA || f.body.isEmpty()) continue
-                val data = handshake.cipher?.decrypt(f.body) ?: continue
+                val data = unseal(f.body) ?: continue
                 synchronized(assembler) {
                     lastVideoAt = now()
                     assembler.feed(data)
@@ -338,7 +375,7 @@ class CarLifeClient(
             var ready = false
             while (true) {
                 val f = Wire.readMedia(input)
-                if (!handshake.started) continue
+                if (!handshake.started && !dialect.plain) continue
                 when (f.type) {
                     Msg.MEDIA_INIT, Msg.TTS_INIT, Msg.VR_INIT -> {
                         val p = ProtoReader.parse(handshake.cipher?.decrypt(f.body) ?: f.body)
@@ -394,7 +431,7 @@ class CarLifeClient(
             ctrlQueue.add(Frame(Msg.HARD_KEY, ProtoWriter().varint(1, code).build()))
         }
 
-        private fun ctrlLoop() {
+        private fun ctrlLoop(ctrl: Socket) {
             val out = ctrl.getOutputStream()
             var lastKeyAt = 0L
             while (true) {
@@ -405,7 +442,7 @@ class CarLifeClient(
                     if (wait > 0) Thread.sleep(wait)
                     lastKeyAt = now()
                 }
-                val body = handshake.cipher?.encrypt(f.body) ?: continue
+                val body = seal(f.body) ?: continue
                 out.write(Wire.cmd(f.type, body))
             }
         }
@@ -414,16 +451,16 @@ class CarLifeClient(
 
         private fun tickLoop() {
             var nextBeat = now() + timing.heartbeatMs
-            val out = video.getOutputStream()
             while (true) {
                 if (finished.await(20, TimeUnit.MILLISECONDS)) return
                 val t = now()
+                handshake.tick().forEach(::sendCmd)
                 synchronized(assembler) {
                     if (assembler.hasPending && t - lastVideoAt >= timing.idleFlushMs) assembler.flush()
                 }
                 if (t >= nextBeat) {
                     nextBeat = t + timing.heartbeatMs
-                    synchronized(videoLock) {
+                    videoSocket?.getOutputStream()?.let { out ->
                         out.write(Wire.media(Msg.VIDEO_HEARTBEAT, Wire.EMPTY, (System.currentTimeMillis() / 1000).toInt()))
                     }
                 }

@@ -6,7 +6,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import dev.caraalink.R
@@ -14,19 +16,50 @@ import dev.caraalink.connection.AppVisibility
 import dev.caraalink.root.RootShell
 import dev.caraalink.settings.AppSettings
 
+/** 打开车联应用的一条路：指名组件，或者用动作、链接交给指定应用处理。 */
+class Route(val activity: String? = null, val action: String? = null, val uri: String? = null, val pkg: String? = null)
+
 /**
- * 手机厂商自带的车联应用。两家的入口都会在 127.0.0.1 上启动同一套 CarLife 4.1 服务。
- * 入口组件名来自 HyperCar（GPL-3.0），小米这一条另由 CarMode 3.0 安装包中的同名字符串印证。
+ * 能在 127.0.0.1 上提供 CarLife 服务的手机车联应用，入口按顺序尝试，来自 HyperCar（GPL-3.0）。
+ *
+ * 小米、OPPO 的入口打开后服务自己就起来，说 CarLife 4.1。其它几家要用户在它们的无线 CarLife 页面里
+ * 点一下“开始连接”（[guide]），说哪个版本也不确定，由 CarLifeClient 自动识别。
  */
-enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val entry: String) {
-    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", "com.miui.carlink.castfwk.usb.CarlifeAdbActivity"),
-    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", "com.oplus.ocar.CarlifeActivity"),
+enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null) {
+    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity"))),
+    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity"))),
+    VIVO(SourceId.VIVO_JOVI, "Jovi InCar", "com.vivo.carlauncher", listOf(
+        Route(action = "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
+        Route("com.vivo.connectguide.activity.connect.CarLifeWlanConnectActivity", "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
+        Route(action = Intent.ACTION_VIEW, uri = JOVI_LINK),
+        Route(action = Intent.ACTION_VIEW, uri = JOVI_LINK, pkg = "com.vivo.car.networking"),
+        Route(action = "vivo.carlauncher.intent.action.WIRELESS_CONNECT_GUIDE"),
+    ), "选择“百度 CarLife+”的无线连接，点“开始连接”，然后停在那一页等画面出来。按钮是灰的就先打开 WLAN。"),
+    HONOR(SourceId.HONOR_AUTO, "荣耀车联", "com.hihonor.auto", listOf(
+        Route("com.hihonor.auto.settings.ManagerActivity", "com.hihonor.auto.action.CAR_LIFE_MANAGER_VIEW"),
+        Route(action = "com.hihonor.auto.action.CAR_LIFE_MANAGER_VIEW"),
+    ), "依次点 连接车辆 → 我的车支持 CarLife → 无线 WLAN 连接 → 开始连接，然后停在那一页等画面出来。"),
+    SAMSUNG(SourceId.SAMSUNG_CARLINK, "三星 Carlink", "com.samsung.android.carlink", listOf(
+        Route("com.samsung.android.carlink.setting.activity.carlife.CarLifeConnectCarActivity"),
+    ), "选择无线 CarLife，点“开始连接”，然后停在那一页等画面出来。"),
+    BAIDU(SourceId.BAIDU_CARLIFE, "百度 CarLife+", "com.baidu.carlife", listOf(Route()),
+        "选择无线（WLAN）连接并开始连接，然后停在那一页等画面出来。"),
+    ;
+
+    /** 要用户在手机上点一下才会启动服务，不能反复把页面弹出来打断他。 */
+    val guided get() = guide != null
 }
+
+private const val JOVI_LINK = "carlauncher://com.vivo.carlauncher.settings/joviincar?from=8&usejoviincar=true"
 
 object CarLifeLauncher {
     enum class Availability { READY, MISSING, DISABLED, NO_ENTRY;
         fun note(app: CarLifeApp) = when (this) {
-            READY -> "使用手机自带的 ${app.label}，手机可独立使用"
+            READY -> when {
+                app == CarLifeApp.BAIDU -> "独立安装的百度 CarLife+，实验功能，能否接入要实测"
+                app.guided -> "实验功能：需在 ${app.label} 里点一次“开始连接”"
+                else -> "使用手机自带的 ${app.label}，手机可独立使用"
+            }
             MISSING -> "这台手机没有安装 ${app.label}"
             DISABLED -> "${app.label} 已被停用，请在系统设置里启用"
             NO_ENTRY -> "当前 ${app.label} 版本没有可用的本机接入口"
@@ -38,18 +71,38 @@ object CarLifeLauncher {
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(app.pkg, 0) }.getOrNull() ?: return Availability.MISSING
         if (!info.enabled) return Availability.DISABLED
-        val activity = runCatching { pm.getActivityInfo(ComponentName(app.pkg, app.entry), 0) }.getOrNull()
-        val allowed = activity != null && activity.exported && (activity.permission == null ||
-            context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED)
         // 入口没有导出时，Root 仍然可以启动它。
-        return if (allowed || activity != null && AppSettings.rootEnabled(context)) Availability.READY else Availability.NO_ENTRY
+        val usable = app.routes.any { r ->
+            val activity = intent(context, app, r)?.let { target(pm, it) } ?: return@any false
+            activity.exported && (activity.permission == null ||
+                context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED) || AppSettings.rootEnabled(context)
+        }
+        return if (usable) Availability.READY else Availability.NO_ENTRY
     }
+
+    /** 真正查一次系统：指名组件的 Intent 用 resolveActivity 问，不存在也会原样返回。 */
+    private fun target(pm: PackageManager, i: Intent): ActivityInfo? = runCatching {
+        i.component?.let { pm.getActivityInfo(it, 0) } ?: pm.resolveActivity(i, 0)?.activityInfo
+    }.getOrNull()
 
     fun version(context: Context, app: CarLifeApp): String? =
         runCatching { context.packageManager.getPackageInfo(app.pkg, 0).let { "${it.versionName} (${it.longVersionCode})" } }.getOrNull()
 
-    fun intent(app: CarLifeApp): Intent =
-        Intent().setClassName(app.pkg, app.entry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun intent(context: Context, app: CarLifeApp, r: Route): Intent? {
+        val pkg = r.pkg ?: app.pkg
+        val i = if (r.activity == null && r.action == null) context.packageManager.getLaunchIntentForPackage(pkg) ?: return null
+        else Intent(r.action).setPackage(pkg).apply {
+            r.activity?.let { setClassName(pkg, it) }
+            r.uri?.let { data = Uri.parse(it); addCategory(Intent.CATEGORY_BROWSABLE); addCategory(Intent.CATEGORY_DEFAULT) }
+        }
+        return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** 这台手机上第一条能解析到界面的入口。 */
+    fun intent(context: Context, app: CarLifeApp): Intent? {
+        val all = app.routes.mapNotNull { intent(context, app, it) }
+        return all.firstOrNull { target(context.packageManager, it) != null } ?: all.firstOrNull()
+    }
 
     /**
      * 启动入口。系统不允许后台应用直接弹界面，所以依次尝试：Root、直接启动（在前台或有悬浮窗权限时）、
@@ -58,27 +111,47 @@ object CarLifeLauncher {
     fun open(context: Context, app: CarLifeApp, log: (String) -> Unit) {
         val foreground = AppVisibility.inForeground
         if (!foreground && AppSettings.rootEnabled(context)) {
-            val r = RootShell.run("am start -n ${app.pkg}/${app.entry} -f 0x10000000")
-            log("launch ${app.label} by root: exit=${r.code} ${r.output.take(200)}")
-            if (r.ok && !r.output.contains("Error")) return cancelPrompt(context)
+            for (route in app.routes) {
+                val i = intent(context, app, route) ?: continue
+                val r = RootShell.run("am start -f 0x10000000 " + rootArguments(i))
+                log("launch ${app.label} by root: exit=${r.code} ${r.output.take(200)}")
+                if (r.ok && !r.output.contains("Error")) return cancelPrompt(context)
+            }
         }
         if (foreground || Settings.canDrawOverlays(context)) {
-            val r = runCatching { context.startActivity(intent(app)) }
-            log("launch ${app.label}: foreground=$foreground ${r.exceptionOrNull() ?: "submitted"}")
             // HyperOS 可能静默拦截后台弹出，所以在后台时仍然留一条通知兜底。
-            if (r.isSuccess && foreground) return cancelPrompt(context)
+            if (startFirst(context, app, log) && foreground) return cancelPrompt(context)
         }
         prompt(context, app)
     }
 
+    private fun startFirst(context: Context, app: CarLifeApp, log: (String) -> Unit): Boolean {
+        app.routes.forEachIndexed { n, route ->
+            val i = intent(context, app, route) ?: return@forEachIndexed
+            val r = runCatching { context.startActivity(i) }
+            log("launch ${app.label} route ${n + 1}: ${r.exceptionOrNull() ?: "submitted"}")
+            if (r.isSuccess) return true
+        }
+        return false
+    }
+
+    /** 参数全部来自上面的常量表和系统返回的组件名，仍统一加引号。 */
+    internal fun rootArguments(i: Intent): String = buildList {
+        i.action?.let { add("-a"); add(it) }
+        i.dataString?.let { add("-d"); add(it) }
+        i.categories?.forEach { add("-c"); add(it) }
+        val component = i.component
+        if (component != null) { add("-n"); add(component.flattenToString()) } else i.`package`?.let { add("-p"); add(it) }
+    }.joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" }
+
     private fun prompt(context: Context, app: CarLifeApp) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "车联启动提醒", NotificationManager.IMPORTANCE_HIGH))
-        val pi = PendingIntent.getActivity(context, 10, intent(app), PendingIntent.FLAG_IMMUTABLE)
+        val pi = PendingIntent.getActivity(context, 10, intent(context, app) ?: return, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bridge)
             .setContentTitle("点按启动 ${app.label}")
-            .setContentText("车机已连接，等待手机车联启动")
+            .setContentText(if (app.guided) "打开后点“开始连接”" else "车机已连接，等待手机车联启动")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .setAutoCancel(true)

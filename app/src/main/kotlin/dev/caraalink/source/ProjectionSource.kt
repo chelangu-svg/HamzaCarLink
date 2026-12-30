@@ -9,6 +9,10 @@ import dev.caraalink.video.VideoLayer
 enum class SourceId(val key: String, val title: String) {
     CARWITH("carwith", "小米 CarWith"),
     OPPO_CAR("oppo_car", "OPPO Car+"),
+    VIVO_JOVI("vivo_jovi", "vivo Jovi InCar"),
+    HONOR_AUTO("honor_auto", "荣耀车联"),
+    SAMSUNG_CARLINK("samsung_carlink", "三星 Carlink"),
+    BAIDU_CARLIFE("baidu_carlife", "百度 CarLife+"),
     GOOGLE_MAPS("google_maps", "谷歌地图"),
     ANDROID_AUTO("android_auto", "Android Auto"),
     TEST_PATTERN("test_pattern", "测试画面"),

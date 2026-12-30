@@ -42,6 +42,8 @@ class Handshake(
     private val video: VideoRequest,
     private val log: (String) -> Unit = {},
     private val nonce: String = UUID.randomUUID().toString().replace("-", ""),
+    private val dialect: Dialect = Dialect.ENCRYPTED_41,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val keyPair: () -> KeyPair = { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() },
 ) {
     class Source(val width: Int, val height: Int, val fps: Int)
@@ -56,6 +58,9 @@ class Handshake(
     @Volatile var sawAuthentication = false
         private set
 
+    @Volatile var versionRejected = false
+        private set
+
     val started: Boolean get() = source != null
     val encryptedReady: Boolean get() = proofOk && admitted && ready
 
@@ -68,19 +73,27 @@ class Handshake(
     private var ready = false
     private var initSent = false
     private var rsa: KeyPair? = null
+    private var plainInfo = false
+    private var featureAck = false
+    private var featureDeadline = Long.MAX_VALUE
 
-    fun open(): List<Frame> = listOf(Frame(Msg.HU_PROTOCOL_VERSION, ProtoWriter().varint(1, 4).varint(2, 1).build()))
+    fun open(): List<Frame> = listOf(Frame(Msg.HU_PROTOCOL_VERSION, ProtoWriter().varint(1, dialect.major).varint(2, dialect.minor).build()))
 
+    /** 定时调用：明文 3.0 的对端可能不回应功能列表，等够两秒就直接请求画面。 */
+    @Synchronized
+    fun tick(): List<Frame> = if (dialect.plain) mutableListOf<Frame>().also(::advancePlain) else emptyList()
+
+    @Synchronized
     fun receive(type: Int, body: ByteArray): List<Frame> {
         val out = mutableListOf<Frame>()
+        if (dialect.plain && receivePlain(type, body, out)) { advancePlain(out); return out }
         when (type) {
             Msg.VERSION_MATCH_STATUS -> {
                 val status = ProtoReader.parse(body).int(1)
-                if (status != 1) fail("手机车联拒绝了协议 4.1（status=$status）")
+                if (status != 1) reject(status)
                 if (!matched) {
                     matched = true
-                    out += Frame(Msg.HU_STATISTIC_INFO, ProtoWriter().string(1, "carlinkbridge").string(2, "4.0.0")
-                        .varint(3, 16).string(4, "20352101").varint(5, 0).varint(6, 0).varint(7, 0).build())
+                    out += statistics()
                 }
             }
             Msg.MD_INFO -> {
@@ -152,21 +165,89 @@ class Handshake(
             Msg.MODULE_STATUS -> if (matched && cipher == null) modulesToOpen(body)?.let { out += Frame(Msg.MODULE_CONTROL, it) }
             Msg.MD_EXIT -> fail("手机车联主动退出")
         }
+        if (dialect.plain) { advancePlain(out); return out }
         if (!featuresSent && proofOk && featuresRequested) {
             featuresSent = true
             // VOICE_MIC=1：语音助手用手机麦克风，本应用不采集车机麦克风。
-            val features = listOf("CONTENT_ENCRYPTION" to 1, "VOICE_MIC" to 1, "DISABLE_RESOLUTION_OPTION" to 1)
-            val w = ProtoWriter().varint(1, features.size)
-            features.forEach { (k, v) -> w.bytes(2, ProtoWriter().string(1, k).varint(2, v).build()) }
+            out += Frame(Msg.HU_FEATURE_RESPONSE,
+                features(listOf("CONTENT_ENCRYPTION" to 1, "VOICE_MIC" to 1, "DISABLE_RESOLUTION_OPTION" to 1)).build())
+        }
+        if (!initSent && encryptedReady) requestVideo(out)
+        return out
+    }
+
+    private fun requestVideo(out: MutableList<Frame>) {
+        initSent = true
+        val v = video.normalized()
+        log("request video ${v.width}x${v.height}@${v.fps}")
+        out += Frame(Msg.VIDEO_ENCODER_INIT, ProtoWriter().varint(1, v.width).varint(2, v.height).varint(3, v.fps).build())
+    }
+
+    /** 明文版本与 4.1 不同的消息在这里处理并返回 true，其余走公共分支。 */
+    private fun receivePlain(type: Int, body: ByteArray, out: MutableList<Frame>): Boolean {
+        when (type) {
+            Msg.VERSION_MATCH_STATUS -> {
+                val status = ProtoReader.parse(body).int(1)
+                if (status != 1) reject(status)
+                if (matched) return true
+                matched = true
+                out += statistics()
+                if (dialect == Dialect.PLAIN_32) out += Frame(Msg.HU_AUTH_REQUEST, ProtoWriter().string(1, "CarLife_1.0.0").build())
+            }
+            Msg.MD_INFO -> if (!plainInfo) {
+                plainInfo = true
+                val p = ProtoReader.parse(body)
+                phone = listOfNotNull(p.string(4), p.string(14)).joinToString(" ").ifBlank { null }
+                log("phone=$phone (CarLife ${dialect.major}.${dialect.minor})")
+                val v = video.normalized()
+                out += Frame(Msg.HU_INFO, ProtoWriter().string(1, "Android").string(2, "unknown").string(3, "unknown")
+                    .string(4, identity.manufacturer).string(5, "arm64-v8a").string(6, "arm64-v8a").string(7, identity.model)
+                    .string(8, "${v.width}x${v.height}").string(13, identity.manufacturer).string(14, identity.model)
+                    .string(19, "14").string(23, identity.btAddress).string(24, identity.btName).build())
+            }
+            Msg.MD_AUTH_RESPONSE -> if (dialect != Dialect.PLAIN_32) encryptedPeer()
+            Msg.MD_RSA_KEY_REQUEST, Msg.MD_AES_SEED, Msg.MD_ENCRYPT_READY -> encryptedPeer()
+            Msg.MD_AUTH_RESULT -> {
+                val result = ProtoReader.parse(body).int(1)
+                if (!matched || result != 1) fail("手机车联未准入本次连接（result=$result）")
+                admitted = true
+                out += Frame(Msg.HU_AUTH_RESULT_ACK, Wire.EMPTY)
+            }
+            Msg.MD_FEATURE_ACK -> featureAck = featuresSent
+            else -> return false
+        }
+        return true
+    }
+
+    private fun advancePlain(out: MutableList<Frame>) {
+        val v32 = dialect == Dialect.PLAIN_32
+        if (!featuresSent && matched && plainInfo && (!v32 || featuresRequested)) {
+            featuresSent = true
+            featureDeadline = clockMs() + FEATURE_WAIT_MS
+            val features = if (v32) listOf("FOCUS_UI" to 0, "VOICE_MIC" to 1, "AUDIO_TRANSMISSION_MODE" to 0)
+                else listOf("CONTENT_ENCRYPTION" to 0, "VOICE_MIC" to 1, "CONNECT_TYPE" to 5, "I_FRAME_INTERVAL" to 20, "DISABLE_RESOLUTION_OPTION" to 1)
+            val w = features(features)
+            if (!v32) w.varint(3, 0).string(4, identity.btName).string(5, identity.btAddress)
             out += Frame(Msg.HU_FEATURE_RESPONSE, w.build())
         }
-        if (!initSent && encryptedReady) {
-            initSent = true
-            val v = video.normalized()
-            log("request video ${v.width}x${v.height}@${v.fps}")
-            out += Frame(Msg.VIDEO_ENCODER_INIT, ProtoWriter().varint(1, v.width).varint(2, v.height).varint(3, v.fps).build())
-        }
-        return out
+        if (!initSent && featuresSent && (if (v32) admitted else featureAck || clockMs() >= featureDeadline)) requestVideo(out)
+    }
+
+    private fun features(list: List<Pair<String, Int>>) = ProtoWriter().varint(1, list.size).also { w ->
+        list.forEach { (k, v) -> w.bytes(2, ProtoWriter().string(1, k).varint(2, v).build()) }
+    }
+
+    private fun statistics() = Frame(Msg.HU_STATISTIC_INFO, ProtoWriter().string(1, "carlinkbridge").string(2, "4.0.0")
+        .varint(3, 16).string(4, "20352101").varint(5, 0).varint(6, 0).varint(7, 0).build())
+
+    private fun reject(status: Int?): Nothing {
+        versionRejected = true
+        fail("手机车联拒绝了协议 ${dialect.major}.${dialect.minor}（status=$status）")
+    }
+
+    private fun encryptedPeer(): Nothing {
+        sawAuthentication = true
+        fail("手机车联要求加密，改用协议 4.1")
     }
 
     /**
@@ -186,6 +267,7 @@ class Handshake(
     private fun fail(message: String): Nothing = throw HandshakeException(message)
 
     companion object {
+        const val FEATURE_WAIT_MS = 2_000L
         private val KEEP_CLOSED = setOf(3, 4, 6)
 
         fun md5(s: String) = MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8))
