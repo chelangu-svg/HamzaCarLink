@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caraalink.R
+import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
 
 /** 首页需要的全部数据，界面本身不读系统状态，便于截图测试。 */
@@ -27,7 +28,7 @@ data class HomeModel(
     val ui: HomeUi,
     val sources: List<Choice<SourceId>>,
     val source: SourceId,
-    val local: Boolean,
+    val output: Output,
     val wireless: Boolean,
     val carName: String?,
     val resolution: String,
@@ -39,19 +40,19 @@ class HomeActions(
     val onStart: () -> Unit = {},
     val onStop: () -> Unit = {},
     val onSource: (SourceId) -> Unit = {},
-    val onLocal: (Boolean) -> Unit = {},
+    val onOutput: (Output) -> Unit = {},
     val onWireless: (Boolean) -> Unit = {},
     val onPickCar: () -> Unit = {},
     val onHelp: () -> Unit = {},
 )
 
 @Composable
-fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机自带的车联画面送到亿连车机", logo = true) {
+fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机自带的车联画面送到原厂车机", logo = true) {
     val colors = MaterialTheme.colorScheme
     val sourceTitle = m.sources.firstOrNull { it.value == m.source }?.label ?: m.source.title
     Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(9.dp).background(if (m.ui.problem) colors.error else colors.primary, CircleShape))
-        Text("$sourceTitle · 输出到${if (m.local) "本机" else " CarBitLink"}", Modifier.padding(start = 9.dp), fontSize = 14.sp, color = colors.onSurfaceVariant)
+        Text("$sourceTitle · 输出到 ${m.output.title}", Modifier.padding(start = 9.dp), fontSize = 14.sp, color = colors.onSurfaceVariant)
     }
     Section {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -66,7 +67,7 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             }
             if (m.notice != null) Text(m.notice, fontSize = 13.sp, lineHeight = 19.sp, color = colors.error)
             if (m.ui.active) BigButton("断开连接", quiet = true, onClick = a.onStop)
-            else BigButton(if (m.local) "打开本机显示" else "开始连接", onClick = a.onStart)
+            else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else "开始连接", onClick = a.onStart)
             TextButton(onClick = a.onHelp, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("连接帮助 ›") }
         }
     }
@@ -82,10 +83,11 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             ChoiceRow("车联来源", null, m.sources, m.source, icon = RowIcon(R.drawable.ic_smartphone, Tile.Navy), onPick = a.onSource)
             RowDivider(true)
             ChoiceRow("输出协议", null, listOf(
-                Choice(false, "CarBitLink", "亿连 EasyConnection 车机；识别到 QDLink 车机时自动改用 QDLink"),
-                Choice(true, "本机显示", "在手机上预览并操作，不需要车机"),
-            ), m.local, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onLocal)
-            if (!m.local) {
+                Choice(Output.CARBITLINK, Output.CARBITLINK.title, "亿连 EasyConnection 车机；识别到 QDLink 车机时自动改用 QDLink"),
+                Choice(Output.ANDROID_AUTO, Output.ANDROID_AUTO.title, "实验功能，只支持有线；很多原厂车机只认谷歌证书，可能拒绝连接"),
+                Choice(Output.LOCAL, Output.LOCAL.title, "在手机上预览并操作，不需要车机"),
+            ), m.output, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onOutput)
+            if (m.output == Output.CARBITLINK) {
                 RowDivider(true)
                 RowScaffold("连接", null, RowIcon(R.drawable.ic_swap, Tile.Orange)) {
                     Segments(listOf("有线 USB", "无线"), if (m.wireless) 1 else 0) { a.onWireless(it == 1) }

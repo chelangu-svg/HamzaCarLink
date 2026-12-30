@@ -32,6 +32,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.assertIsSelected
 import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
 import dev.caraalink.ui.theme.BridgeTheme
 import org.junit.Assert.assertEquals
@@ -92,8 +93,8 @@ class ScreensTest {
     }
 
     private val sources = listOf(Choice(SourceId.CARWITH, "小米 CarWith"), Choice(SourceId.TEST_PATTERN, "测试画面"))
-    private fun model(ui: HomeUi, local: Boolean = false, wireless: Boolean = false) = HomeModel(
-        ui, sources, SourceId.CARWITH, local, wireless, null, "1920 × 720", "30 fps")
+    private fun model(ui: HomeUi, output: Output = Output.CARBITLINK, wireless: Boolean = false) = HomeModel(
+        ui, sources, SourceId.CARWITH, output, wireless, null, "1920 × 720", "30 fps")
 
     @Test
     fun homeIdle() {

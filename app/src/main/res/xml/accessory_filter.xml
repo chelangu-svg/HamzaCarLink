@@ -9,4 +9,7 @@
     <usb-accessory
         manufacturer="Neusoft"
         model="QDriveLink" />
+    <!-- 支持 Android Auto 的车机：厂商名各不相同，只按型号匹配。与 AndroidAutoSession.matches 保持一致。 -->
+    <usb-accessory model="Android Auto" />
+    <usb-accessory model="Android Open Automotive Protocol" />
 </resources>

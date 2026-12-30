@@ -16,5 +16,7 @@ rootProject.name = "HamzaCarLink"
 include(":app")
 include(":protocol")
 include(":carlife")
+// Android Auto 手机端协议，来自 AARE（GPL-3.0）。
+include(":aap")
 // 只用于模拟器端到端测试的替身 CarWith，不要装到真手机上。
 include(":fakecarwith")

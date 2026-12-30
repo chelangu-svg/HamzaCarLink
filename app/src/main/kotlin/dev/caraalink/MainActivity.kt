@@ -38,6 +38,7 @@ import dev.caraalink.diagnostics.PerfStats
 import dev.caraalink.preview.PreviewActivity
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceCatalog
 import dev.caraalink.source.SourceId
 import dev.caraalink.ui.AboutScreen
@@ -95,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!AppSettings.autoConnect(this) || !AppSettings.preferWireless(this) || AppSettings.outputLocal(this)) return
+        if (!AppSettings.autoConnect(this) || !AppSettings.preferWireless(this) || AppSettings.output(this) != Output.CARBITLINK) return
         // 没有权限时扫描必然失败，等用户自己点无线连接再申请。
         if (granted(NEARBY_PERMISSION) && shouldAutoConnect(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
             startWireless(this)
@@ -148,7 +149,7 @@ class MainActivity : ComponentActivity() {
                 ui = homeUi(snapshot),
                 sources = sources,
                 source = AppSettings.source(this),
-                local = AppSettings.outputLocal(this),
+                output = AppSettings.output(this),
                 wireless = AppSettings.preferWireless(this),
                 carName = AppSettings.wirelessCar(this)?.name,
                 resolution = snapshot.videoSize?.let { "${it.first} × ${it.second}" } ?: "连接后显示",
@@ -163,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 changed { AppSettings.setSource(this, id) }
                 if (id == SourceId.ANDROID_AUTO) request(Manifest.permission.RECORD_AUDIO)
             },
-            onLocal = { changed { AppSettings.setOutputLocal(this, it) } },
+            onOutput = { changed { AppSettings.setOutput(this, it) } },
             onWireless = { changed { AppSettings.setPreferWireless(this, it) } },
             onPickCar = onPickCar,
             onHelp = onHelp,
@@ -178,8 +179,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         when {
-            AppSettings.outputLocal(this) -> startActivity(Intent(this, PreviewActivity::class.java))
-            AppSettings.preferWireless(this) -> {
+            AppSettings.output(this) == Output.LOCAL -> startActivity(Intent(this, PreviewActivity::class.java))
+            AppSettings.output(this) == Output.CARBITLINK && AppSettings.preferWireless(this) -> {
                 val car = carToRetry(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this))
                 if (car == null || !granted(NEARBY_PERMISSION)) pickCar() else startWireless(this, car.address, car.name)
             }
@@ -191,7 +192,7 @@ class MainActivity : ComponentActivity() {
         val usb = getSystemService(UsbManager::class.java)
         val accessory = usb.accessoryList?.firstOrNull()
         when {
-            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开亿连或手机互联页面。"
+            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开${if (AppSettings.output(this) == Output.ANDROID_AUTO) " Android Auto " else "亿连或手机互联"}页面。"
             usb.hasPermission(accessory) -> startCableSession(accessory)
             else -> usb.requestPermission(accessory, PendingIntent.getBroadcast(this, 1,
                 Intent(ACTION_USB_PERMISSION).setPackage(packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

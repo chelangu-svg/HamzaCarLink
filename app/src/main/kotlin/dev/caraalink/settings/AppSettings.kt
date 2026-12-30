@@ -10,6 +10,8 @@ import dev.caraalink.wireless.RememberedCar
 /** 全部设置项。界面直接调用这里的读写方法；连接中修改的画面类设置在下次连接时生效。 */
 object AppSettings {
 
+    /** 画面送到哪里。有线连接时实际协议以插上的车机为准。 */
+    enum class Output(val title: String) { CARBITLINK("CarBitLink"), ANDROID_AUTO("Android Auto 车机"), LOCAL("本机显示") }
     enum class ResolutionMode { AUTO, CUSTOM }
     /** 车联声音由谁播放。 */
     enum class AudioOutput { AUTO, APP, NATIVE_ONLY }
@@ -157,9 +159,12 @@ object AppSettings {
     fun source(context: Context): SourceId = SourceId.of(prefs(context).getString("source", null))
     fun setSource(context: Context, id: SourceId) = put(context, "source", id.key)
 
-    /** 输出到本机预览窗口，而不是车机。 */
-    fun outputLocal(context: Context): Boolean = prefs(context).getBoolean("output_local", false)
-    fun setOutputLocal(context: Context, on: Boolean) = put(context, "output_local", on)
+    /** 旧版本只有“是否输出到本机”一个开关，没选过新选项时沿用它。 */
+    fun output(context: Context): Output = prefs(context).let { p ->
+        Output.entries.firstOrNull { it.name == p.getString("output", null) }
+            ?: if (p.getBoolean("output_local", false)) Output.LOCAL else Output.CARBITLINK
+    }
+    fun setOutput(context: Context, v: Output) = put(context, "output", v.name)
 
     fun preferWireless(context: Context): Boolean = prefs(context).getBoolean("prefer_wireless", false)
     fun setPreferWireless(context: Context, on: Boolean) = put(context, "prefer_wireless", on)

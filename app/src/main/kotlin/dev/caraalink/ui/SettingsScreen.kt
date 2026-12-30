@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.caraalink.androidauto.PhoneCertificate
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.link.TouchCalibration
 import dev.caraalink.root.RootShell
@@ -87,6 +90,8 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类�
     }
     BackgroundSection(c)
     Section("高级") {
+        AndroidAutoCertificateRow(c)
+        RowDivider(true)
         ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
     }
     Section("调试日志") {
@@ -125,6 +130,35 @@ private fun BackgroundSection(c: Context) {
         RowDivider(true)
         ValueRow("应用权限", "去设置", "HyperOS 的“后台弹出界面”在其他权限里", icon = RowIcon(R.drawable.ic_lock, Tile.Grey)) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)) }
     }
+}
+
+@Composable
+private fun AndroidAutoCertificateRow(c: Context) {
+    var imported by remember { mutableStateOf(PhoneCertificate.isImported(c)) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val error = runCatching {
+            PhoneCertificate.import(c, uris.map { u ->
+                c.contentResolver.openInputStream(u)!!.use { String(it.readNBytesCompat(MAX_PEM), Charsets.US_ASCII) }
+            })
+        }.exceptionOrNull()
+        imported = PhoneCertificate.isImported(c)
+        Toast.makeText(c, if (error == null) "证书已导入" else "导入失败：${error.message}", Toast.LENGTH_LONG).show()
+    }
+    ValueRow("Android Auto 证书", if (imported) "已导入 · 移除" else "自动生成",
+        if (imported) "点一下移除，改回自动生成的证书" else "点一下导入你自己的证书和私钥（PEM 文件，可以同时选两个）",
+        icon = RowIcon(R.drawable.ic_extension, Tile.Blue)) {
+        if (imported) { PhoneCertificate.removeImported(c); imported = false } else runCatching { pick.launch(arrayOf("*/*")) }
+    }
+}
+
+private const val MAX_PEM = 64 * 1024
+
+private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) { val n = read(buf); if (n < 0) break; out.write(buf, 0, n) }
+    return out.toByteArray()
 }
 
 private val AUTOSTART = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")

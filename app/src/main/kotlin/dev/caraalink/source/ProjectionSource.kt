@@ -2,6 +2,7 @@ package dev.caraalink.source
 
 import android.content.Context
 import android.view.View
+import dev.caraalink.carlife.AudioEvent
 import dev.caraalink.video.CarStatus
 import dev.caraalink.video.VideoLayer
 
@@ -46,6 +47,9 @@ interface SourceHost {
 
     /** 来源自带 H.264 时尝试原样转发，返回 false 表示输出端不接受，来源应改走解码显示。 */
     fun offerEncoded(data: ByteArray, isKey: Boolean, width: Int, height: Int): Boolean = false
+
+    /** 输出端能自己播放来源的声音时返回 true，否则由手机播放。 */
+    fun offerAudio(event: AudioEvent): Boolean = false
 
     /** 显示在手机首页上的一行来源状态。 */
     fun reportSource(text: String)

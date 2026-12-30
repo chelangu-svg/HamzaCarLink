@@ -88,6 +88,7 @@ android {
 dependencies {
     implementation(project(":protocol"))
     implementation(project(":carlife"))
+    implementation(project(":aap"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))

@@ -195,7 +195,7 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         }
     }
 
-    override fun onAudio(event: AudioEvent) { if (!stopped) audio.onEvent(event) }
+    override fun onAudio(event: AudioEvent) { if (!stopped && !host.offerAudio(event)) audio.onEvent(event) }
 
     override fun onGoToDesktop() {
         host.log("${app.label}: driver chose to go back to the car")

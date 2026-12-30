@@ -35,7 +35,7 @@ class CarSession(
     /** 无线会话结束后往往马上重建，让来源有机会留住自己的连接。 */
     private val handover: Boolean = false,
     private val onEnded: (String) -> Unit,
-) : MirrorHost, SourceHost {
+) : OutputSession, MirrorHost, SourceHost {
 
     private val logger = DiagnosticLogger(context, "car-session")
     private val main = Handler(Looper.getMainLooper())
@@ -68,7 +68,7 @@ class CarSession(
     private val pointers = PointerTracker(AppSettings.multiTouch(context))
     private var slotsSeen = 0
 
-    fun start(): Boolean {
+    override fun start(): Boolean {
         val accessory = accessory ?: return false
         val conn = UsbAccessoryConnection.open(context, accessory) ?: run {
             logger.log("openAccessory() returned null")
@@ -117,7 +117,7 @@ class CarSession(
         onEnded(reason)
     }
 
-    fun stop() {
+    override fun stop() {
         transport?.stop("stopped by user") ?: release()
     }
 

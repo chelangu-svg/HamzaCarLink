@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import dev.caraalink.androidauto.AndroidAutoSession
 import dev.caraalink.link.CarSession
+import dev.caraalink.link.OutputSession
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -48,7 +50,7 @@ class UsbLinkForegroundService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
-    private var session: CarSession? = null
+    private var session: OutputSession? = null
     private var pendingAccessory: UsbAccessory? = null
     private var detachStopRunnable: Runnable? = null
     // Confirmed from real logs (chatgpt-status.md "EIO" findings): the
@@ -202,8 +204,8 @@ class UsbLinkForegroundService : Service() {
         ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
         session?.stop()
-        lateinit var s: CarSession
-        s = CarSession(this, accessory, AppSettings.source(this)) { reason ->
+        lateinit var s: OutputSession
+        val ended = { reason: String ->
             handler.post {
                 Log.i(TAG, "session ended: $reason")
                 // A replaced session's end must not stop the service under the new one.
@@ -215,7 +217,12 @@ class UsbLinkForegroundService : Service() {
                     stopSelfCleanly()
                 }
             }
+            Unit
         }
+        // 插上哪种车机就用哪种协议，不需要用户先选对。
+        s = if (AndroidAutoSession.matches(accessory)) {
+            AndroidAutoSession(this, AndroidAutoSession.usb(this, accessory), AppSettings.source(this), onEnded = ended)
+        } else CarSession(this, accessory, AppSettings.source(this), onEnded = ended)
         session = s
         if (!s.start()) {
             ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = "无法打开 USB 配件") }

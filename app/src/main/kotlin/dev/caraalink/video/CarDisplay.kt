@@ -2,6 +2,8 @@ package dev.caraalink.video
 
 import android.app.Presentation
 import android.content.Context
+import android.widget.FrameLayout
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Handler
@@ -25,6 +27,7 @@ class CarDisplay(private val context: Context) {
     private var presentation: Presentation? = null
     private var content: ((Context) -> View)? = null
     private var touchDownAt = 0L
+    private var insets = intArrayOf(0, 0, 0, 0)
 
     /** 立即反映最近一次请求，不等主线程执行完。 */
     @Volatile var showingContent = false
@@ -45,6 +48,9 @@ class CarDisplay(private val context: Context) {
         rebuild()
     }
 
+    /** 车机会遮住画面四周的一部分时，内容往里收。在 [attach] 之前调用。 */
+    fun setInsets(left: Int, top: Int, right: Int, bottom: Int) = main.post { insets = intArrayOf(left, top, right, bottom) }
+
     fun showStatus(status: CarStatus) = show(false, status::view)
     fun showVideo(layer: VideoLayer) = show(true, layer::view)
     fun showView(create: (Context) -> View) = show(true, create)
@@ -60,7 +66,12 @@ class CarDisplay(private val context: Context) {
         presentation?.dismiss()
         presentation = try {
             Presentation(context, display).also {
-                it.setContentView(create(it.context))
+                val view = create(it.context)
+                it.setContentView(if (insets.all { v -> v == 0 }) view else FrameLayout(it.context).apply {
+                    setBackgroundColor(Color.BLACK)
+                    setPadding(insets[0], insets[1], insets[2], insets[3])
+                    addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                })
                 it.show()
             }
         } catch (e: WindowManager.InvalidDisplayException) {
