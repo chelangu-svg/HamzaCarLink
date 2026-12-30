@@ -32,6 +32,9 @@ android {
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 
+    // 端到端测试借用 :aap 自带的模拟车机。
+    sourceSets["androidTest"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
+
     buildFeatures {
         buildConfig = true
         aidl = true
@@ -98,6 +101,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    androidTestImplementation(project(":aap"))
     androidTestImplementation("androidx.test:runner:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
