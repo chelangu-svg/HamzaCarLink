@@ -56,7 +56,7 @@ fun SettingsScreen(revision: Int, onOpen: (SettingsPage) -> Unit) {
     // 首页换了来源或输出后 revision 会变，这里跟着重新读取。
     val source = remember(revision) { AppSettings.source(c) }
     val output = remember(revision) { AppSettings.output(c) }
-    Page("设置", if (output.isCarPlay) "画面类设置在下次连接时生效" else "只列出“${source.title}”用得上的，画面类设置在下次连接时生效") {
+    Page("设置", if (output.isCarPlay) "画面类设置在下次连接时生效" else "当前来源：${source.title} · 下次连接时生效") {
         SettingsBody(source, output, onOpen)
     }
 }
