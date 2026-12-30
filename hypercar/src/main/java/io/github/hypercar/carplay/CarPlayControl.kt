@@ -132,7 +132,7 @@ object CarPlayControl {
             val audio = SettingsStore.wiredAudio
             // 有声音时启动脚本会带起 Root 助手；静音时要自己启动，触摸和打开 CarWith 都靠它。
             if (!audio) WiredRootShell.ensureStarted(activity.application)
-            WiredUsbController.startFromUi(mode = if (test) "test" else "carwith", audio = audio && !test)
+            WiredUsbController.startFromUi(activity, mode = if (test) "test" else "carwith", audio = audio && !test)
         } else HyperCarRepo.connect(activity.applicationContext, host?.prompt)
     }
 

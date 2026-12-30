@@ -28,6 +28,16 @@ class CarPlayControlTest {
         assertEquals(true, WiredUsbController.startError(1, "").second)
     }
 
+    @Test fun `unsupported usb is reported as untouched`() {
+        assertFalse(io.github.hypercar.wired.WiredUsbController.startError(5, "").second)
+    }
+
+    @Test fun `bundled components are deployed before starting, otherwise installed ones are used`() {
+        val cmd = io.github.hypercar.wired.WiredComponents.startCommand(java.io.File("/x/wired"), "A=1")
+        assertTrue(cmd.indexOf("deploy.sh") in 0 until cmd.indexOf("A=1 sh /data/local/tmp/m4-start.sh"))
+        assertFalse(io.github.hypercar.wired.WiredComponents.startCommand(null, "A=1").contains("deploy.sh"))
+    }
+
     @Test fun `overlay is only needed for automatic connection`() {
         val r = StartupReadiness("carwith", bluetoothEnabled = true, wifiEnabled = true, locationEnabled = true, overlayAllowed = false)
         assertEquals(emptyList<CarPlayControl.Need>(), CarPlayControl.needs(r, false))

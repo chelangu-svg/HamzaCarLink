@@ -373,12 +373,14 @@ object WiredUsbController {
      * carplay-usbd & WiredAudioHelper, then broadcasts START_WIRED_USB back to this app).
      */
     fun startFromUi(
+        context: Context,
         profileId: String = "generic",
         mode: String = "ui",
         audio: Boolean = true,
         tone: Boolean = false,
     ) {
         if (_state.value.busy) return
+        val appCtx = context.applicationContext
         _state.value = _state.value.copy(
             busy = true,
             stage = Stage.STARTING,
@@ -391,8 +393,8 @@ object WiredUsbController {
         )
         Thread({
             try {
-                val cmd = "PROFILE='$profileId' MODE='$mode' AUDIO='$audio' TONE='$tone' sh /data/local/tmp/m4-start.sh"
-                    .let { "[ -f /data/local/tmp/m4-start.sh ] || { echo '还没有刷入有线 CarPlay 的 Root 模块'; exit 4; }; $it" }
+                val cmd = WiredComponents.startCommand(WiredComponents.unpack(appCtx),
+                    "PROFILE='$profileId' MODE='$mode' AUDIO='$audio' TONE='$tone'")
                 val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
                 // 第一次会弹 Root 授权，多留一点时间。脚本输出很短，等它结束再读不会堵住。
                 if (!proc.waitFor(40L, TimeUnit.SECONDS)) {
@@ -424,8 +426,9 @@ object WiredUsbController {
 
     /** 失败原因，以及内核组件是否可能已经加载（加载了就必须先断开再拔线）。 */
     internal fun startError(code: Int, output: String): Pair<String, Boolean> = when {
-        code == 4 || output.contains("缺少 /data/local/tmp") -> "还没有安装有线 CarPlay 的 Root 模块" to false
-        code == 3 -> "Root 模块和这台手机的系统版本不匹配" to false
+        code == 4 || output.contains("缺少 /data/local/tmp") -> "有线 CarPlay 还没有适配这台手机的系统内核（${WiredComponents.kernel()}）" to false
+        code == 3 -> "系统更新过，有线 CarPlay 需要重新适配（${WiredComponents.kernel()}）" to false
+        code == 5 -> "这台手机的 USB 接口和预期不一样，没有做任何改动。请导出日志发给开发者" to false
         output.contains("denied", true) || output.contains("not allowed", true) -> NO_ROOT to false
         else -> "启动失败（$code）。请先点“断开连接”，再拔线重试" to true
     }

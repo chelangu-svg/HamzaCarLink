@@ -4,6 +4,7 @@ DOM=$(tr -d '\0' < /proc/self/attr/current 2>/dev/null | cut -d: -f3)
 [ -n "$DOM" ] || DOM=ksu
 apply() {
   if [ -x /data/adb/ksu/bin/ksud ]; then /data/adb/ksu/bin/ksud sepolicy patch "$1"
+  elif [ -x /data/adb/ksud ]; then /data/adb/ksud sepolicy patch "$1"
   elif command -v ksud >/dev/null 2>&1; then ksud sepolicy patch "$1"
   elif command -v magiskpolicy >/dev/null 2>&1; then magiskpolicy --live "$1"
   elif [ -x /data/adb/ap/bin/magiskpolicy ]; then /data/adb/ap/bin/magiskpolicy --live "$1"

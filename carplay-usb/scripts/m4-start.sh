@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# One-command M4 end-to-end wired CarPlay launcher for Redmi K90 Pro Max (myron).
+# One-command M4 end-to-end wired CarPlay launcher for HamzaCarLink.
 # Always keep wireless ADB enabled!
 # SAFETY: Before unplugging the USB cable in HOST mode, ALWAYS run m4-stop.sh / m2-restore.sh!
 set -eu
@@ -25,6 +25,12 @@ if [ "$KO_KERNEL" != "$(uname -r)" ]; then
   exit 3
 fi
 [ -x "$DAEMON" ] || { echo "ERROR: missing executable $DAEMON" >&2; exit 1; }
+
+# HamzaCarLink 增加：动 USB 之前先看接口在不在，对不上就原样退出，并把实际情况写进日志。
+if [ ! -e /sys/class/usb_role/a600000.ssusb-role-switch/role ] && [ ! -e /sys/devices/platform/soc/a600000.ssusb/mode ]; then
+  echo "[m4] unsupported USB: udc=$(ls /sys/class/udc 2>/dev/null | tr '\n' ' ') role=$(ls /sys/class/usb_role 2>/dev/null | tr '\n' ' ')"
+  exit 5
+fi
 
 APP_UID=$(stat -c '%u' /data/data/io.github.hamzacarlink.app)
 APP_GID=$(stat -c '%g' /data/data/io.github.hamzacarlink.app)
