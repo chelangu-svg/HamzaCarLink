@@ -1,16 +1,16 @@
 # 更新记录
 
-## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
+## 1.4.6 · 测试版
 
 - 来源列表固定显示 OPPO Car+（OPPO、一加、真我手机自带），手机上没有时会说明原因
 - 有线 CarPlay 可以用 OPPO Car+ 作为来源
 
-## [1.4.5](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.5)
+## 1.4.5 · 测试版
 
 - 有线 CarPlay：USB、车机认证和投屏三个环节报同一个手机身份，之前各报各的，车机可能认不出是同一台手机
 - 有线 CarPlay：日志记录车机声明的显示能力
 
-## [1.4.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.4)
+## 1.4.4 · 测试版
 
 - 有线 CarPlay：通过车机认证后，主动查找车机的投屏网络和端口，不再依赖 Shizuku
 - 有线 CarPlay：连接期间在通知栏保持运行，避免应用被系统冻结后车机断开
@@ -18,11 +18,11 @@
 - Android Auto：修正车机重复通知“显示画面”时的处理；画面卡住时会重新开始送画面，不再一直占满数据线
 - Android Auto：连接失败的提示改成能照着做的中文
 
-## [1.4.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.3)
+## 1.4.3 · 测试版
 
 - 有线 CarPlay：切换后如果手机系统把 USB 角色抢回去，会重新切换；连不上时首页说明断在哪一步，日志里带上 USB 的详细记录
 
-## [1.4.2](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.2)
+## 1.4.2 · 测试版
 
 - 有线 CarPlay 的 Root 组件放进应用，不用再刷模块、不用重启；目前适配小米 MIX Flip 2（内核 6.6.118）
 - 断开后把 USB 恢复成原来的用途

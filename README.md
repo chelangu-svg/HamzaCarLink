@@ -5,9 +5,9 @@
   <img src="docs/media/logo.png" alt="HamzaCarLink" width="400">
 </picture>
 
-### 让亿连车机，用上小米 CarWith
+### 把手机自带的车联，送到更多原厂车机
 
-把手机自带的 CarWith 或谷歌地图送到原厂车机，并用车机触摸操作。
+小米 CarWith、OPPO Car+ 等画面，输出到亿连、Android Auto 或 CarPlay 车机，并用车机触摸操作。
 
 [![构建](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml/badge.svg)](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml)
 
@@ -20,43 +20,71 @@
 </div>
 
 > [!IMPORTANT]
-> 单元测试和模拟器测试已通过，**真机和实车兼容性还没有系统验证**。请先停车测试，欢迎[反馈结果](https://github.com/chelangu-svg/HamzaCarLink/issues/new)。
+> 应用还在测试阶段，**真机和实车兼容性没有系统验证**，标“实验”的功能不保证能连上你的车。请停车后再测试，欢迎[反馈结果](https://github.com/chelangu-svg/HamzaCarLink/issues/new)。
 
-## 能做什么
+## 画面从哪来
 
-| | |
+| 来源 | 需要什么 |
 |---|---|
-| **小米 CarWith** | 直接取得 CarWith 自己的画面，不是手机镜像，不需要 Root |
+| **小米 CarWith** | 小米手机自带，不需要 Root |
+| **OPPO Car+** | OPPO、一加、真我手机自带 |
+| **vivo Jovi InCar、荣耀车联、三星 Carlink** | 实验。对应品牌的手机，每次要在它的页面里点一次“开始连接” |
+| **百度 CarLife+** | 实验。要单独安装百度 CarLife+ |
 | **谷歌地图** | 手机上的原版谷歌地图在车机上独立运行，需要 Root |
-| **触摸反控** | 点击、长按、滑动、拖动地图，位置不准可以校准 |
-| **自动适配** | 按车机分辨率输出，画面不拉伸 |
-| **连接** | USB 有线优先，也支持无线；断线自动重连 |
-| **应用内更新** | 在“关于”页下载并安装新版本，安装前核对签名 |
-| **声音** | 走手机到车载的蓝牙，不改变原来的用法 |
+| **Android Auto** | 手机要装有 Android Auto，并在开发者菜单里启动车机服务器 |
+| **测试画面** | 只检查车机连接、画面比例和触控 |
 
-不改车机，不加盒子，车机也不需要支持 Android Auto 或 CarPlay。每一项的测试情况见[功能状态](docs/功能状态.md)。
+取的是车联自己的画面，不是手机镜像。手机上没有的来源会隐藏，或变灰并写明原因。
+
+## 能送到哪些车机
+
+| 输出 | 连接 | 说明 |
+|---|---|---|
+| **亿连 CarBitLink** | 有线、无线 | 主要支持的方式；识别到 QDLink 车机时自动切换 |
+| **Android Auto 车机** | 有线 | 实验。不少原厂车机只认谷歌证书，会拒绝连接 |
+| **无线 CarPlay** | 无线 | 实验。需要 Android 12，不需要 Root |
+| **有线 CarPlay** | 有线 | 实验。需要 Root，目前只适配小米 MIX Flip 2；还在调试，车机可能连上但没有画面 |
+| **本机显示** | 不用车 | 在手机上预览和操作 |
+
+无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。
+
+> 有线 CarPlay 的内置组件，以及用 OPPO Car+ 连有线 CarPlay，要用 1.4.6 测试版。它还没有放到下载页，[更新记录](CHANGELOG.md)里写了每一版的变化。
+
+## 其他功能
+
+- **触摸反控**：点击、长按、滑动、拖动地图，位置不准可以校准。
+- **自动适配**：按车机分辨率输出，画面不拉伸；帧率和码率可调。
+- **断线重连**：插线自动连接，断开后自动恢复。
+- **声音**：亿连走手机到车载的蓝牙，Android Auto 走数据线。
+- **应用内更新**：在“关于”页下载新版本，核对签名后再安装。
+- **界面**：液态玻璃风格，支持深色模式和左右滑动切换。
+
+不改车机，不加盒子，车机上不用装任何软件。每一项测到哪一步，见[功能状态](docs/功能状态.md)。
 
 ## 三步开始
 
-1. **安装**：[下载 APK](https://github.com/chelangu-svg/HamzaCarLink/releases/latest)，并在手机设置里[打开 CarWith](docs/使用教程.md#2-准备-carwith)。
-2. **先在手机上试**：输出协议选“本机显示”，能看到并点动 CarWith 就说明手机没问题。
-3. **连车**：停车后输出协议选 CarBitLink，插上数据线，在车机上打开“亿连”或手机互联。
+1. **安装**：[下载 APK](https://github.com/chelangu-svg/HamzaCarLink/releases/latest)，小米手机先[打开 CarWith](docs/使用教程.md#2-准备-carwith)。
+2. **先在手机上试**：输出协议选“本机显示”，能看到画面并点得动，就说明手机没问题。
+3. **连车**：停车后选择车机支持的输出协议，先用“测试画面”试通，再换成你的车联来源。
 
-想用谷歌地图，请看[谷歌地图设置](docs/使用教程.md#可选谷歌地图需要-root)。
+分别怎么连：[亿连](docs/使用教程.md#第二步只测车机) · [Android Auto](docs/使用教程.md#可选android-auto-车机实验) · [CarPlay](docs/使用教程.md#可选carplay实验android-12-及以上) · [谷歌地图](docs/使用教程.md#可选谷歌地图需要-root)
+
+> [!WARNING]
+> 使用有线 CarPlay 时，**拔线前一定先点“断开连接”**，否则手机可能重启。
 
 ## 界面预览
 
 <div align="center">
-<img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-about.png" alt="关于" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
+<img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-carplay.png" alt="无线 CarPlay" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
 
-<sub>首页 · 设置 · 关于 · 深色模式</sub>
+<sub>首页 · 无线 CarPlay · 设置 · 深色模式</sub>
 </div>
 
 ## 使用条件
 
-- **手机**：Android 10 及以上。CarWith 来源需要带 CarWith 的小米手机。
-- **车机**：支持**亿连**（EasyConnection / CarBitLink）手机互联。
-- **Root**：只有谷歌地图需要。用途和恢复方法见[权限说明](docs/使用教程.md#5-权限用途与恢复)。
+- **手机**：Android 10 及以上，CarPlay 输出需要 Android 12 及以上。
+- **车机**：支持亿连（EasyConnection / CarBitLink）、QDLink、Android Auto 或 CarPlay 中的一种。
+- **Root**：只有谷歌地图和有线 CarPlay 必须要。用途和恢复方法见[权限说明](docs/使用教程.md#5-权限用途与恢复)。
 
 ## 更多文档
 
@@ -73,7 +101,7 @@
 | | |
 |---|---|
 | [**HamzaLink**](https://github.com/chelangu-svg/HamzaLink) | 自己做的一套车机界面 |
-| [**HamzaCarLink**](https://github.com/chelangu-svg/HamzaCarLink) | 把小米 CarWith 投到车机上 |
+| [**HamzaCarLink**](https://github.com/chelangu-svg/HamzaCarLink) | 把手机自带的车联投到车机上 |
 
 ## 反馈
 
@@ -81,4 +109,4 @@
 
 ---
 
-<sub>基于 [AA-Bridge](https://github.com/alimorgaan/AA-Bridge)，并参考了 [HyperCar](https://github.com/fw867/hypercar)、[HeadLink](https://github.com/headlink-app/headlink) 和 [CarMode](https://github.com/tanzhiping01/CarMode)，详见[署名与来源](NOTICE.md)。采用 [GPL-3.0](LICENSE) 许可。与小米、谷歌、亿连、百度及各车企没有关联。行车时请勿操作手机。</sub>
+<sub>基于 [AA-Bridge](https://github.com/alimorgaan/AA-Bridge)，Android Auto 输出来自 [AARE](https://github.com/prototux/AARE)，CarPlay 输出来自 [hypercar-wired](https://github.com/wenhelinlu/hypercar-wired) 和 [HyperCar](https://github.com/fw867/hypercar)，并参考了 [HeadLink](https://github.com/headlink-app/headlink) 和 [CarMode](https://github.com/tanzhiping01/CarMode)，详见[署名与来源](NOTICE.md)。采用 [GPL-3.0](LICENSE) 许可。与苹果、谷歌、小米、OPPO、亿连、百度等公司及各车企没有关联。行车时请勿操作手机。</sub>
