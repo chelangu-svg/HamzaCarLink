@@ -1,6 +1,6 @@
 # 更新记录
 
-## 1.4.6 · 测试版
+## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
 
 - 来源列表固定显示 OPPO Car+（OPPO、一加、真我手机自带），手机上没有时会说明原因
 - 有线 CarPlay 可以用 OPPO Car+ 作为来源

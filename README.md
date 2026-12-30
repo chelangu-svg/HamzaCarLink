@@ -48,7 +48,7 @@
 
 无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。
 
-> 有线 CarPlay 的内置组件，以及用 OPPO Car+ 连有线 CarPlay，要用 1.4.6 测试版。它还没有放到下载页，[更新记录](CHANGELOG.md)里写了每一版的变化。
+> 有线 CarPlay 的内置组件，以及用 OPPO Car+ 连有线 CarPlay，需要 1.4.6 或更新的版本。每一版的变化见[更新记录](CHANGELOG.md)。
 
 ## 其他功能
 
