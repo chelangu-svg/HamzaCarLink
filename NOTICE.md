@@ -12,7 +12,8 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 | [carplay-usb-bridge](https://github.com/wenhelinlu/carplay-usb-bridge) | wenhelinlu | 内核模块 GPL-2.0，用户态程序 GPL-3.0 | `carplay-usb/`：有线 CarPlay 的 Root 组件源码，取自提交 b11fc05。改动：包名，以及安装和加载前核对内核版本 |
 | [AionLink Open](https://github.com/codepdbh/aionlink-open) | codepdbh | GPL-3.0-or-later | `iccoa/`：ICCOA CarLink 手机端协议，取自提交 0c999df（v0.42），改了对外名称；`app` 的 `iccoa/` 里蓝牙配对、Wi-Fi 直连、会话流程和声音编码改写自它 |
 | [OPPO 内核源码](https://github.com/oppo-source) | OPPO 及 Linux 内核贡献者 | GPL-2.0 | 编译 Find N3 的内核组件时使用其头文件和接口校验值，源码不包含在本仓库 |
-| [CarPToCarL](https://github.com/jjuugk/CarPToCarL) / [CarDeck](https://github.com/shaonialife/cardeck) / [mcarplay](https://github.com/wangxso/mcarplay) | 各自作者 | MIT | 仅参考其公开的 CarPlay 实测记录，没有使用其代码 |
+| [mcarplay](https://github.com/wangxso/mcarplay)（v0.1.9-test.5） | Copyright (c) 2026 lizhihua | MIT | 有线 CarPlay 不用内核组件的方式、USB 接口查找与退回、按用户操作请求屏幕，参照它的做法用 Rust 和脚本重写；许可全文见 [licenses/mcarplay-MIT.txt](licenses/mcarplay-MIT.txt) |
+| [CarPToCarL](https://github.com/jjuugk/CarPToCarL) / [CarDeck](https://github.com/shaonialife/cardeck) | 各自作者 | MIT | 仅参考其公开的 CarPlay 实测记录，没有使用其代码 |
 | [Bouncy Castle](https://www.bouncycastle.org/) / [Shizuku API](https://github.com/RikkaApps/Shizuku-API) | 各自作者 | MIT | CarPlay 模块的依赖 |
 | [HeadLink](https://github.com/headlink-app/headlink) | HeadLink 贡献者 | Apache-2.0 | 在虚拟屏幕上运行手机应用的做法（`apps/AppDisplayServer.kt`），改为由 Root 启动 |
 | [HamzaLink](https://github.com/chelangu-svg/HamzaLink) | chelangu-svg，基于 HeadLink | Apache-2.0 | 液态玻璃的画法和镜片着色器（`ui/Glass.kt`），用 Compose 重写 |

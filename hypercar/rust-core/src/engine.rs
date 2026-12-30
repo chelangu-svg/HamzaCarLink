@@ -129,6 +129,9 @@ pub struct EngineConfig {
     pub bmw_box_bootstrap: bool,
     #[serde(default)]
     pub skip_bluetooth_handoff: bool,
+    /// HamzaCarLink: the user pressed "connect", so the phone may ask for the car's screen.
+    #[serde(default)]
+    pub explicit_start: bool,
     #[serde(default)]
     pub cadillac_bluetooth_handoff: bool,
     #[serde(default)]
@@ -745,6 +748,7 @@ pub async fn run_engine(
         request_receiver_stats: cfg.request_receiver_stats || (cfg.head_unit_profile == "bmw_id85" && !cfg.desktop_receiver),
         bmw_box_bootstrap: cfg.bmw_box_bootstrap,
         skip_bluetooth_handoff: cfg.skip_bluetooth_handoff,
+        explicit_start: cfg.explicit_start,
         cadillac_bluetooth_handoff: cfg.cadillac_bluetooth_handoff,
         m2pro_bluetooth_handoff: cfg.m2pro_bluetooth_handoff,
         m2pro_can_learn: cfg.m2pro_can_learn,

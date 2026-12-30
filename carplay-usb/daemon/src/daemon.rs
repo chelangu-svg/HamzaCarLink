@@ -19,6 +19,8 @@ use crate::configfs;
 #[cfg(unix)]
 use crate::discover::Prober;
 #[cfg(unix)]
+use crate::ffs;
+#[cfg(unix)]
 use crate::ipc::{self, msg, Frame};
 #[cfg(unix)]
 use crate::net;
@@ -168,6 +170,7 @@ fn watch_after_switch(
     let started = std::time::Instant::now();
     let mut last = String::new();
     let mut rewrites = 0;
+    let mut sourcing = 0;
     while started.elapsed() < Duration::from_secs(25) {
         let status = configfs::usb_status();
         let role = configfs::current_role();
@@ -184,6 +187,14 @@ fn watch_after_switch(
                 last = status;
             }
             if sess.iap2.is_some() {
+                return;
+            }
+            // Two 5 V sources on one cable: give up the host role before anything gets damaged.
+            sourcing = if configfs::is_power_source() { sourcing + 1 } else { 0 };
+            if sourcing >= 5 {
+                configfs::release_role();
+                eprintln!("phone became the power source; host role released");
+                send_state(client, send_lock, "error", "phone became the power source; host role released", &sess);
                 return;
             }
             if ms > 600 && !role.is_empty() && role != "host" && rewrites < 5
@@ -207,6 +218,41 @@ fn watch_after_switch(
     }
 }
 
+/// Passes on the kernel module's events; true once the car asked for the role switch.
+#[cfg(unix)]
+fn relay_module_events(stop: &AtomicBool, observe_only: bool, on_line: &mut dyn FnMut(&str) -> bool) -> bool {
+    let Ok(file) = std::fs::File::open("/dev/carplay_gadget") else { return false };
+    let fd = file.as_raw_fd();
+    let mut pending = String::new();
+    let mut chunk = [0u8; 512];
+    while !stop.load(Ordering::Relaxed) {
+        let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        if unsafe { libc::poll(&mut pfd, 1, 100) } <= 0 {
+            continue;
+        }
+        let n = unsafe { libc::read(fd, chunk.as_mut_ptr() as *mut libc::c_void, chunk.len()) };
+        if n <= 0 {
+            break;
+        }
+        pending.push_str(&String::from_utf8_lossy(&chunk[..n as usize]));
+        while let Some(pos) = pending.find('\n') {
+            let line: String = pending.drain(..=pos).collect();
+            let line = line.trim_end();
+            if line.is_empty() {
+                continue;
+            }
+            if !on_line(line) {
+                return false;
+            }
+            // CRITICAL: returning closes /dev/carplay_gadget BEFORE rmmod / HOST->NONE.
+            if !observe_only && line.contains("\"event\":\"role_switch_req\"") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(unix)]
 fn spawn_session_workers(
     client: Arc<UnixStream>,
@@ -222,58 +268,31 @@ fn spawn_session_workers(
         let session = Arc::clone(&session);
         let client = Arc::clone(&client);
         thread::spawn(move || {
-            let Ok(file) = std::fs::File::open("/dev/carplay_gadget") else {
-                return;
+            let mut on_line = |line: &str| {
+                let _g = send_lock.lock().unwrap();
+                ipc::send_frame_with_fd(client.as_raw_fd(), &Frame::new(msg::EP0_VENDOR_EVENT, line.as_bytes()), None).is_ok()
             };
-            let fd = file.as_raw_fd();
-            let mut pending = String::new();
-            let mut chunk = [0u8; 512];
-            let mut switched_to_host = false;
-
-            while !stop.load(Ordering::Relaxed) && !switched_to_host {
-                let mut pfd = libc::pollfd {
-                    fd,
-                    events: libc::POLLIN,
-                    revents: 0,
-                };
-                let pr = unsafe { libc::poll(&mut pfd, 1, 100) };
-                if pr <= 0 {
-                    continue;
-                }
-                let n = unsafe {
-                    libc::read(fd, chunk.as_mut_ptr() as *mut libc::c_void, chunk.len())
-                };
-                if n <= 0 {
-                    break;
-                }
-                pending.push_str(&String::from_utf8_lossy(&chunk[..n as usize]));
-                while let Some(pos) = pending.find('\n') {
-                    let line: String = pending.drain(..=pos).collect();
-                    let line = line.trim_end_matches(&['\r', '\n'][..]);
-                    if line.is_empty() {
-                        continue;
-                    }
-                    {
-                        let _g = send_lock.lock().unwrap();
-                        if ipc::send_frame_with_fd(
-                            client.as_raw_fd(),
-                            &Frame::new(msg::EP0_VENDOR_EVENT, line.as_bytes()),
-                            None,
-                        )
-                        .is_err()
-                        {
-                            return;
+            let switched_to_host = if ffs::selected() && !observe_only {
+                match ffs::Gadget::start() {
+                    Ok(mut gadget) => {
+                        let switched = gadget.serve(&stop, &mut on_line);
+                        if switched {
+                            // Let the car finish the 0x51 status stage before the phone disappears.
+                            thread::sleep(Duration::from_millis(200));
                         }
+                        gadget.stop();
+                        switched
                     }
-                    if !observe_only && line.contains("\"event\":\"role_switch_req\"") {
-                        switched_to_host = true;
-                        break;
+                    Err(e) => {
+                        eprintln!("gadget: {e}");
+                        let sess = session.lock().unwrap();
+                        send_state(&client, &send_lock, "error", &format!("gadget: {e}"), &sess);
+                        return;
                     }
                 }
-            }
-
-            // CRITICAL: close /dev/carplay_gadget FD BEFORE rmmod / HOST->NONE.
-            drop(file);
+            } else {
+                relay_module_events(&stop, observe_only, &mut on_line)
+            };
 
             if switched_to_host {
                 // Let the car finish the EP0 0x51 status stage before pulling D+ down.
@@ -479,7 +498,9 @@ fn handle_client(stream: UnixStream) {
                     sess.car_port = 0;
                     sess.prev_usb_config.clone()
                 };
-                let _ = configfs::restore_default_usb(&prev, configfs::DEFAULT_UDC);
+                ffs::clean_up();
+                let udc = configfs::nodes().map_or(configfs::DEFAULT_UDC, |n| n.udc.as_str());
+                let _ = configfs::restore_default_usb(&prev, udc);
                 let sess = session.lock().unwrap();
                 send_state(&client, &send_lock, "idle", "session stopped", &sess);
             }

@@ -11,6 +11,7 @@
 mod configfs;
 mod daemon;
 mod discover;
+mod ffs;
 mod ipc;
 mod net;
 mod usbfs;
@@ -25,6 +26,8 @@ fn print_usage() {
            carplay-usbd probe\n\
            carplay-usbd watch-gadget [--auto-switch]\n\
            carplay-usbd role-host\n\
+           carplay-usbd nodes\n\
+           carplay-usbd gadget\n\
            carplay-usbd iap2-detect\n\
            carplay-usbd restore [config] [udc]\n\
            carplay-usbd discover <ifname>\n\
@@ -38,8 +41,7 @@ fn cmd_probe() {
     println!("=== USB Snapshot ===");
     println!("sys.usb.config = {}", snap.sys_usb_config);
     println!("g1/UDC         = {}", snap.g1_udc);
-    println!("ssusb role     = {}", snap.ssusb_role);
-    println!("ssusb mode     = {}", snap.ssusb_mode);
+    println!("role           = {}", snap.role);
     println!("data_role      = {}", snap.data_role);
     println!("power_role     = {}", snap.power_role);
 
@@ -155,6 +157,22 @@ fn main() {
             println!("peer={:?} port={}", p.peer_host(), p.port);
             Ok(())
         }
+        // For m4-start.sh: `eval "$(carplay-usbd nodes)"`.
+        "nodes" => match configfs::nodes() {
+            Some(n) => {
+                println!("UDC='{}'\nROLE_NODE='{}'", n.udc, n.role.display());
+                Ok(())
+            }
+            None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "USB controller not recognised")),
+        },
+        "gadget" => ffs::Gadget::start().and_then(|mut g| {
+            g.serve(&std::sync::atomic::AtomicBool::new(false), &mut |line| {
+                println!("{line}");
+                true
+            });
+            g.stop();
+            Ok(())
+        }),
         "watch-gadget" => {
             let auto_switch = args.iter().any(|a| a == "--auto-switch");
             cmd_watch_gadget(auto_switch)

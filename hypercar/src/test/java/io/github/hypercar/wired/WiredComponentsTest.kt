@@ -32,8 +32,18 @@ class WiredComponentsTest {
         assertEquals("MIX Flip 2 and Find N3", 2, kernels.size)
     }
 
-    @Test fun `other kernels get nothing`() {
-        for (kernel in listOf("", "5.15.197", "6.6.118-android15-8-other")) assertNull(WiredComponents.unpack(context, kernel))
-        assertFalse(File(context.filesDir, "wired").exists())
+    @Test fun `other kernels get the tools but never a foreign module`() {
+        for (kernel in listOf("", "5.15.197", "6.6.118-android15-8-other")) {
+            val dir = WiredComponents.unpack(context, kernel)
+            if (context.assets.list("wired/bin").isNullOrEmpty()) { assertNull(dir); continue }
+            assertTrue(File(dir, "bin/carplay-usbd").isFile)
+            assertFalse(File(dir, "modules/carplay_gadget.ko").exists())
+        }
+    }
+
+    @Test fun `the test card declares a level the picture fits in`() {
+        assertEquals(android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel31, WiredTestPatternEncoder.avcLevel(800, 456, 30))
+        assertEquals(android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel4, WiredTestPatternEncoder.avcLevel(1152, 1136, 30))
+        assertEquals(android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51, WiredTestPatternEncoder.avcLevel(2560, 1440, 30))
     }
 }

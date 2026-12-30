@@ -118,6 +118,8 @@ object WiredUsbController {
     @Volatile private var activeEnableAudio: Boolean = false
     @Volatile private var activeEnableTone: Boolean = false
     @Volatile private var testEncoder: WiredTestPatternEncoder? = null
+    /** 车机在 /info 里报的屏幕大小；测试画面照它画，免得被拉伸或拒收。 */
+    @Volatile private var carDisplay: Pair<Int, Int>? = null
     @Volatile private var testTone: WiredTestTone? = null
     @Volatile private var sysAudio: WiredSystemAudioClient? = null
     @Volatile private var uiCaster: SpikeCaster? = null
@@ -464,9 +466,9 @@ object WiredUsbController {
 
     /** 失败原因，以及内核组件是否可能已经加载（加载了就必须先断开再拔线）。 */
     internal fun startError(code: Int, output: String): Pair<String, Boolean> = when {
-        code == 4 || output.contains("缺少 /data/local/tmp") -> "有线 CarPlay 还没有适配这台手机的系统内核（${WiredComponents.kernel()}）" to false
-        code == 3 -> "系统更新过，有线 CarPlay 需要重新适配（${WiredComponents.kernel()}）" to false
-        code == 5 -> "这台手机的 USB 接口和预期不一样，没有做任何改动。请导出日志发给开发者（${WiredComponents.kernel()}）" to false
+        code == 4 -> "这个安装包没有带有线 CarPlay 的组件" to false
+        code == 5 -> "认不出这台手机的 USB 接口，没有做任何改动。请导出日志发给开发者" to false
+        code == 6 -> "这台手机的系统不支持有线 CarPlay 需要的 USB 功能，没有做任何改动" to false
         output.contains("denied", true) || output.contains("not allowed", true) -> NO_ROOT to false
         else -> "启动失败（$code）。请先点“断开连接”，再拔线重试" to true
     }
@@ -679,6 +681,7 @@ object WiredUsbController {
             return
         }
 
+        carDisplay = null
         RustCoreBridge.setListener(object : RustCoreBridge.EventListener {
             override fun onState(state: String, detail: String) {
                 log("CORE state=$state detail=$detail")
@@ -701,6 +704,7 @@ object WiredUsbController {
 
             override fun onDisplaySize(width: Int, height: Int, maxFps: Int) {
                 log("CORE displaySize=${width}x${height}@${maxFps}")
+                if (width >= 320 && height >= 240) carDisplay = (width and 1.inv()) to (height and 1.inv())
             }
 
             override fun onForceKeyFrame() {
@@ -774,7 +778,9 @@ object WiredUsbController {
             .put("height", VIDEO_HEIGHT)
             .put("fps", VIDEO_FPS)
             .put("video_codec", "h264")
-            .put("screen_resource_lifecycle", false)
+            // 车机可能先停在自己的页面：先说明用途再要屏幕，拿到屏幕才建视频通道，来回切换时重建。
+            .put("screen_resource_lifecycle", true)
+            .put("explicit_start", true)
             .put("enable_audio", activeEnableAudio)
             .apply {
                 if (activeEnableAudio) put("audio_codec", "pcm")
@@ -944,7 +950,10 @@ object WiredUsbController {
 
     private fun startTestCard() {
         if (!running.get() || testEncoder != null) return
-        val enc = WiredTestPatternEncoder(width = VIDEO_WIDTH, height = VIDEO_HEIGHT, fps = VIDEO_FPS, log = ::log)
+        val (w, h) = carDisplay ?: (VIDEO_WIDTH to VIDEO_HEIGHT)
+        val token = RustCoreBridge.nativeVoiceKeyToken()
+        if (token != 0L) RustCoreBridge.nativeSetVideoSize(w, h, token)
+        val enc = WiredTestPatternEncoder(width = w, height = h, fps = 30, log = ::log)
         testEncoder = enc
         enc.start()
     }

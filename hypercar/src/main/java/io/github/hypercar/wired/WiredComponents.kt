@@ -3,22 +3,24 @@ package io.github.hypercar.wired
 import android.content.Context
 import java.io.File
 
-/** 有线 CarPlay 的 Root 组件随应用附带，按手机内核挑选；开始连接时才复制到 /data/local/tmp，不需要刷模块或重启。 */
+/** 有线 CarPlay 的 Root 组件随应用附带，有完全对应手机内核的组件就用，没有就用系统自带的 USB 功能；开始连接时才复制到 /data/local/tmp，不需要刷模块或重启。 */
 internal object WiredComponents {
     private const val ROOT = "wired"
 
     fun kernel(): String = System.getProperty("os.version").orEmpty()
 
-    /** 附带了适合这个内核的组件时，解到应用目录并返回；没有则返回 null。 */
+    /** 解到应用目录并返回；安装包没有带组件时返回 null。对不上内核的组件绝不带上。 */
     fun unpack(context: Context, kernel: String = kernel()): File? {
         val assets = context.assets
         val module = "$ROOT/kernels/$kernel/carplay_gadget.ko"
-        if (kernel.isEmpty() || runCatching { assets.open(module).close() }.isFailure) return null
+        if (assets.list("$ROOT/bin").isNullOrEmpty()) return null
         val dir = File(context.filesDir, ROOT)
         dir.deleteRecursively()
         for (part in listOf("scripts", "bin")) assets.list("$ROOT/$part").orEmpty().forEach { copy(context, "$ROOT/$part/$it", File(dir, "$part/$it")) }
         copy(context, "$ROOT/deploy.sh", File(dir, "deploy.sh"))
-        copy(context, module, File(dir, "modules/carplay_gadget.ko"))
+        if (kernel.isNotEmpty() && runCatching { assets.open(module).close() }.isSuccess) {
+            copy(context, module, File(dir, "modules/carplay_gadget.ko"))
+        }
         return dir
     }
 

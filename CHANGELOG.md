@@ -6,6 +6,10 @@
 - 新增输出“自动”，新安装默认使用：插着线时按车机自动选亿连、QDLink 或 Android Auto，没插线时在附近找亿连和 CarLink 车机。CarPlay 仍要手动选
 - “附近的车机”把亿连和 CarLink 车机放在同一个列表里
 - 有线 CarPlay（实验，需要 Root）：增加 OPPO Find N3 的内核组件（内核 5.15.197，ColorOS 17.0.0.100），和小米 MIX Flip 2 的各自独立，互不影响
+- 有线 CarPlay（实验）：没有专用组件的手机，改用系统自带的 USB 功能，不加载内核组件，可以试更多机型
+- 有线 CarPlay：自动识别手机的 USB 接口，认不出就不动；手机变成给车机供电时马上退回；断开后 USB 没恢复会请系统重建
+- CarPlay：点“开始连接”时按用户操作向车机要屏幕，车机停在自己的页面时也能切过来；自动连接不抢屏幕
+- 有线 CarPlay：拿到屏幕后再送画面，来回切换车机界面时重新建立画面；测试画面按车机屏幕大小画，不再拉伸
 
 ## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
 

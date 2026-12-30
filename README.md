@@ -45,7 +45,7 @@
 | **无线 CarLink** | 无线 | 实验。连接支持 ICCOA CarLink 的车机，要输入车机上的六位配对码；不需要 Root |
 | **Android Auto 车机** | 有线 | 实验。不少原厂车机只认谷歌证书，会拒绝连接 |
 | **无线 CarPlay** | 无线 | 实验。需要 Android 12，不需要 Root |
-| **有线 CarPlay** | 有线 | 实验。需要 Root，目前只适配小米 MIX Flip 2 和 OPPO Find N3；还在调试，车机可能连上但没有画面 |
+| **有线 CarPlay** | 有线 | 实验。需要 Root。小米 MIX Flip 2 和 OPPO Find N3 有专用组件，其他手机用通用方式，还没有实车验证；还在调试，车机可能连上但没有画面 |
 | **本机显示** | 不用车 | 在手机上预览和操作 |
 
 “自动”认不出 CarPlay 车机，要手动选。无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。

@@ -29,7 +29,8 @@ class CarPlayControlTest {
     }
 
     @Test fun `unsupported usb is reported as untouched`() {
-        assertFalse(io.github.hypercar.wired.WiredUsbController.startError(5, "").second)
+        for (code in 4..6) assertFalse(WiredUsbController.startError(code, "").second)
+        assertTrue(WiredUsbController.startError(6, "").first.contains("没有做任何改动"))
     }
 
     @Test fun `the port the car announces is tried first`() {

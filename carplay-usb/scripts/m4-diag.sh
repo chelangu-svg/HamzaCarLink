@@ -14,8 +14,8 @@ OUT="${1:-/data/local/tmp/m4_diag_${TS}.txt}"
   echo "--- Module & USB Role ---"
   lsmod | grep carplay_gadget || echo "carplay_gadget=UNLOADED"
   echo "g1/UDC=$(cat /config/usb_gadget/g1/UDC 2>/dev/null)"
-  echo "role=$(cat /sys/class/usb_role/a600000.ssusb-role-switch/role 2>/dev/null)"
-  echo "mode=$(cat /sys/devices/platform/soc/a600000.ssusb/mode 2>/dev/null)"
+  /data/local/tmp/carplay-usbd nodes 2>&1
+  for f in /sys/class/usb_role/*/role /sys/devices/platform/soc/*.ssusb/mode; do echo "$f=$(cat "$f" 2>/dev/null)"; done
   echo "data_role=$(cat /sys/class/typec/port0/data_role 2>/dev/null)"
   echo "power_role=$(cat /sys/class/typec/port0/power_role 2>/dev/null)"
   echo "--- usb0 & IPv6 policy routing ---"

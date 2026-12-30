@@ -17,20 +17,28 @@ AUDIO="${AUDIO:-false}"
 TONE="${TONE:-false}"
 ACK_51="${ACK_51:-1}"
 
-[ -f "$KO" ] || { echo "缺少 $KO：请先安装有线 CarPlay 的 Root 模块" >&2; exit 1; }
-# HamzaCarLink 改动：系统更新后内核会变，加载前再核对一次，不一致就停下，避免手机崩溃重启。
-KO_KERNEL=$(grep -a -o 'vermagic=[^ ]*' "$KO" | head -n 1 | cut -d= -f2)
-if [ "$KO_KERNEL" != "$(uname -r)" ]; then
-  echo "内核组件不适合这台手机：需要 $KO_KERNEL，当前 $(uname -r)" >&2
-  exit 3
-fi
-[ -x "$DAEMON" ] || { echo "ERROR: missing executable $DAEMON" >&2; exit 1; }
+[ -x "$DAEMON" ] || { echo "ERROR: missing executable $DAEMON" >&2; exit 4; }
 
-# HamzaCarLink 增加：动 USB 之前先看接口在不在，对不上就原样退出，并把实际情况写进日志。
-if [ ! -e /sys/class/usb_role/a600000.ssusb-role-switch/role ] && [ ! -e /sys/devices/platform/soc/a600000.ssusb/mode ]; then
+# HamzaCarLink 改动：有完全对应这个内核的组件就用它；没有就用系统自带的 ConfigFS/FunctionFS，不加载任何内核组件。
+GADGET=ffs
+if [ -f "$KO" ]; then
+  KO_KERNEL=$(grep -a -o 'vermagic=[^ ]*' "$KO" | head -n 1 | cut -d= -f2)
+  [ "$KO_KERNEL" = "$(uname -r)" ] && GADGET=ko
+fi
+
+# HamzaCarLink 增加：动 USB 之前先找到这台手机的 USB 控制器和主从切换接口，找不到或分不清就原样退出。
+if ! NODES=$("$DAEMON" nodes 2>/dev/null); then
   echo "[m4] unsupported USB: udc=$(ls /sys/class/udc 2>/dev/null | tr '\n' ' ') role=$(ls /sys/class/usb_role 2>/dev/null | tr '\n' ' ')"
   exit 5
 fi
+eval "$NODES"
+echo "$NODES" > /data/local/tmp/m4_nodes   # 当主机时控制器可能会消失，断开时照着这份恢复
+export UDC ROLE_NODE GADGET
+if [ "$GADGET" = "ffs" ] && { [ ! -d /config/usb_gadget ] || ! grep -q functionfs /proc/filesystems; }; then
+  echo "[m4] no ConfigFS/FunctionFS on this kernel"
+  exit 6
+fi
+echo "[m4] gadget=$GADGET udc=$UDC role_node=$ROLE_NODE kernel=$(uname -r)"
 
 APP_UID=$(stat -c '%u' /data/data/io.github.hamzacarlink.app)
 APP_GID=$(stat -c '%g' /data/data/io.github.hamzacarlink.app)
@@ -84,7 +92,6 @@ fi
 # SAFETY: Never insmod carplay_gadget while dwc3_msm is still in/leaving HOST mode.
 # Fast HOST->NONE->insmod races hit a NULL dereference at +0x168 inside
 # dwc3_msm_notify_event() via entry_dwc3_gadget_pullup() kretprobe.
-ROLE_NODE=/sys/class/usb_role/a600000.ssusb-role-switch/role
 CUR_ROLE=$(cat "$ROLE_NODE" 2>/dev/null || echo "")
 if [ "$CUR_ROLE" = "host" ]; then
   echo "[m4] DWC3 currently in host role; resetting to none and settling 2.5s..."
@@ -121,7 +128,7 @@ fi
 PREV_USB=$(getprop sys.usb.config)
 case "$PREV_USB" in none|"") ;; *) echo "$PREV_USB" > /data/local/tmp/m4_saved_usb ;; esac
 
-echo "[m4] unbinding g1 and loading $KO (ack_51=$ACK_51)..."
+echo "[m4] taking over USB..."
 setprop sys.usb.config none || true
 k=0
 while [ "$(getprop sys.usb.config)" != "none" ] && [ "$k" -lt 20 ]; do
@@ -129,11 +136,11 @@ while [ "$(getprop sys.usb.config)" != "none" ] && [ "$k" -lt 20 ]; do
   k=$((k + 1))
 done
 
-# SAFETY: Wait until /sys/class/udc/a600000.dwc3 exists and settles before insmod.
+# SAFETY: Wait until the UDC exists and settles before insmod.
 # Combined with match_existing_only=1 in carplay_gadget.c, this prevents dwc3_gadget_init()
 # -> usb_add_gadget() -> gadget_bind_driver() -> entry_dwc3_gadget_pullup() from hitting a
 # NULL pointer dereference at +0x168 inside dwc3_msm_notify_event().
-UDC_DIR=/sys/class/udc/a600000.dwc3
+UDC_DIR="/sys/class/udc/$UDC"
 UDC_FUNC="$UDC_DIR/function"
 if [ ! -e "$UDC_DIR" ]; then
   echo "[m4] waiting for $UDC_DIR to appear..."
@@ -150,14 +157,16 @@ if [ ! -e "$UDC_DIR" ]; then
 fi
 
 # Unbind g1 and immediately insmod carplay_gadget (no long sleep between unbind
-# and insmod, otherwise HyperOS init/adbd rebinds g1 to a600000.dwc3 first).
-# Verify /sys/class/udc/a600000.dwc3/function == carplay_gadget; retry up to 5x.
+# and insmod, otherwise HyperOS init/adbd rebinds g1 to it first).
+# Verify its function == carplay_gadget; retry up to 5x.
+# 用系统自带方式时，由 carplay-usbd 在应用连上之后接管，这里不用加载。
+if [ "$GADGET" = "ko" ]; then
 bound=0
 attempt=0
 while [ "$attempt" -lt 5 ]; do
   attempt=$((attempt + 1))
   echo "none" > /config/usb_gadget/g1/UDC 2>/dev/null || echo "" > /config/usb_gadget/g1/UDC 2>/dev/null || true
-  insmod "$KO" udc_name=a600000.dwc3 "ack_51=$ACK_51" || true
+  insmod "$KO" "udc_name=$UDC" "ack_51=$ACK_51" || true
   cur_fn=$(cat "$UDC_FUNC" 2>/dev/null || echo "")
   if [ "$cur_fn" = "carplay_gadget" ]; then
     bound=1
@@ -180,10 +189,11 @@ while [ "$attempt" -lt 5 ]; do
   sleep 0.4
 done
 if [ "$bound" != "1" ]; then
-  echo "ERROR: carplay_gadget failed to bind a600000.dwc3 (UDC function=$(cat "$UDC_FUNC" 2>/dev/null))" >&2
+  echo "ERROR: carplay_gadget failed to bind $UDC (UDC function=$(cat "$UDC_FUNC" 2>/dev/null))" >&2
   exit 1
 fi
 echo "[m4] UDC bound cleanly: $(cat "$UDC_FUNC" 2>/dev/null)"
+fi
 
 echo "[m4] starting carplay-usbd daemon on $SOCK..."
 nohup "$DAEMON" daemon "$SOCK" > "$LOG" 2>&1 </dev/null &

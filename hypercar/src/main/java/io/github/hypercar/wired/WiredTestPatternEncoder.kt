@@ -59,11 +59,11 @@ class WiredTestPatternEncoder(
         try {
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, (width * height * fps / 5).coerceIn(2_500_000, 12_000_000))
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel31)
+                setInteger(MediaFormat.KEY_LEVEL, avcLevel(width, height, fps))
                 setInteger(MediaFormat.KEY_LATENCY, 0)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
             }
@@ -131,7 +131,7 @@ class WiredTestPatternEncoder(
             Color.rgb(0xF3, 0x9C, 0x12),
             Color.rgb(0xEE, 0x52, 0x53),
         )
-        val labels = arrayOf("Nav", "Music", "Phone", "CarPlay")
+        val labels = arrayOf("导航", "音乐", "电话", "设置")
         var frameIdx = 0L
 
         while (running.get()) {
@@ -167,67 +167,59 @@ class WiredTestPatternEncoder(
         labels: Array<String>,
         frameIdx: Long,
     ) {
-        // Dark slate background
-        c.drawColor(Color.rgb(0x10, 0x16, 0x22))
+        c.drawColor(Color.rgb(0x0B, 0x1B, 0x3A))
+        // 按 800x456 排版，整体缩放，任何车机屏幕都不变形。
+        val k = minOf(width / 800f, height / 456f)
+        val w = width / k
+        val h = height / k
+        c.save()
+        c.scale(k, k)
 
-        // Top accent bar
         p.style = Paint.Style.FILL
         p.color = Color.rgb(0x1E, 0x90, 0xFF)
-        c.drawRect(0f, 0f, width.toFloat(), 6f, p)
+        c.drawRect(0f, 0f, w, 6f, p)
 
-        // Header title
         tp.textSize = 34f
         tp.color = Color.WHITE
-        c.drawText("Wired CarPlay OK  ·  Redmi K90 Pro Max", 32f, 64f, tp)
-
+        c.drawText("HamzaCarLink 测试画面", 32f, 64f, tp)
         tp.textSize = 22f
         tp.color = Color.rgb(0x9A, 0xB0, 0xCC)
-        c.drawText("2016 Peugeot 308 RCC  |  ${width}x${height}@${fps}fps  |  Frame #$frameIdx", 32f, 102f, tp)
+        c.drawText("有线 CarPlay  ·  ${width}x${height}  ·  第 $frameIdx 帧", 32f, 102f, tp)
 
-        // 4 interactive-style color cards
         val pad = 32f
         val gap = 20f
-        val cardW = (width - pad * 2 - gap * 3) / 4f
-        val cardTop = 140f
-        val cardH = 175f
+        val cardW = (w - pad * 2 - gap * 3) / 4f
         for (i in 0 until 4) {
             val left = pad + i * (cardW + gap)
             p.color = colors[i]
-            c.drawRoundRect(RectF(left, cardTop, left + cardW, cardTop + cardH), 22f, 22f, p)
+            c.drawRoundRect(RectF(left, 140f, left + cardW, 315f), 22f, 22f, p)
             tp.color = Color.WHITE
             tp.textSize = 26f
-            c.drawText(labels[i], left + 20f, cardTop + 102f, tp)
+            c.drawText(labels[i], left + 20f, 242f, tp)
         }
 
-        // Animated progress bar (confirms live smooth 30fps stream)
-        val barTop = 355f
-        val barH = 18f
+        // 滑块一直在动，说明画面是实时的
         p.color = Color.rgb(0x2A, 0x35, 0x4A)
-        c.drawRoundRect(RectF(pad, barTop, width - pad, barTop + barH), 9f, 9f, p)
+        c.drawRoundRect(RectF(pad, 355f, w - pad, 373f), 9f, 9f, p)
         val frac = ((frameIdx % (fps * 3L)).toFloat()) / (fps * 3L)
-        val knobW = (width - pad * 2) * 0.25f
-        val knobX = pad + ((width - pad * 2) - knobW) * frac
+        val knobW = (w - pad * 2) * 0.25f
+        val knobX = pad + ((w - pad * 2) - knobW) * frac
         p.color = Color.rgb(0x38, 0xD9, 0xA9)
-        c.drawRoundRect(RectF(knobX, barTop, knobX + knobW, barTop + barH), 9f, 9f, p)
+        c.drawRoundRect(RectF(knobX, 355f, knobX + knobW, 373f), 9f, 9f, p)
 
-        // Touch status footer
         val tx = touchX
         val ty = touchY
+        val touched = tx >= 0 && ty >= 0
         tp.textSize = 20f
         tp.color = Color.rgb(0xCE, 0xDA, 0xEA)
-        val touchMsg = if (tx >= 0 && ty >= 0) {
-            "Last touch: (${tx.toInt()}, ${ty.toInt()}) action=$touchAction"
-        } else {
-            "Tap anywhere on screen to test HID touch..."
-        }
-        c.drawText(touchMsg, pad, height - 30f, tp)
+        c.drawText(if (touched) "收到触摸：${tx.toInt()}, ${ty.toInt()}" else "点一下屏幕，试试触摸", pad, h - 30f, tp)
+        c.restore()
 
-        // Crosshair at last touch position
-        if (tx >= 0 && ty >= 0) {
+        if (touched) {
             p.color = Color.argb(210, 0xFF, 0x47, 0x57)
-            c.drawCircle(tx, ty, 22f, p)
+            c.drawCircle(tx, ty, 22f * k, p)
             p.color = Color.WHITE
-            c.drawCircle(tx, ty, 6f, p)
+            c.drawCircle(tx, ty, 6f * k, p)
         }
     }
 
@@ -278,6 +270,19 @@ class WiredTestPatternEncoder(
                     } catch (_: Throwable) {
                     }
                 }
+            }
+        }
+    }
+
+    companion object {
+        /** H.264 等级要装得下车机的屏幕，例如 1152x1136 已经超出 3.1。 */
+        internal fun avcLevel(width: Int, height: Int, fps: Int): Int {
+            val blocks = ((width + 15) / 16) * ((height + 15) / 16)
+            return when {
+                blocks <= 3600 && blocks * fps <= 108_000 -> MediaCodecInfo.CodecProfileLevel.AVCLevel31
+                blocks <= 8192 && blocks * fps <= 245_760 -> MediaCodecInfo.CodecProfileLevel.AVCLevel4
+                blocks <= 8704 && blocks * fps <= 522_240 -> MediaCodecInfo.CodecProfileLevel.AVCLevel42
+                else -> MediaCodecInfo.CodecProfileLevel.AVCLevel51
             }
         }
     }

@@ -4694,6 +4694,9 @@ object HyperCarRepo {
                                     org.json.JSONObject(json).put("cadillac_bluetooth_handoff", enabled).toString()
                                 }
                                 densoPeer -> org.json.JSONObject(json).put("denso_outback_hint", true).toString()
+                                // 用户自己点的“开始连接”：车机停在自己的页面时，可以按用户请求把屏幕要过来。
+                                p.id == HeadUnitProfiles.GENERIC.id && manualAclAttempt?.id == diagnosticId ->
+                                    org.json.JSONObject(json).put("explicit_start", true).toString()
                                 else -> json
                             }
                             if (p.id == HeadUnitProfiles.BMW_ID85.id) {

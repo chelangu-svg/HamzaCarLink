@@ -913,6 +913,19 @@ impl Modes {
             self.resources[0].current, self.resources[0].permanent, self.resources[1].current, self.resources[1].permanent));
     }
 
+    /// HamzaCarLink: a car may start with its own page on screen and only give it up to a user
+    /// request (constraint 500). Pressing "connect" is one; without it the car stays on its page
+    /// until its CarPlay icon is tapped. Never touches audio nor a screen the car refuses to share.
+    /// Idea from mCarPlay (MIT, (c) 2026 lizhihua).
+    pub(crate) fn claim_for_explicit_start(&mut self) -> bool {
+        if self.screen_owned() || self.resources[0].current != 2 || self.resources[0].take > USER_INITIATED { return false; }
+        let before = self.resources[0].clone();
+        let accepted = self.resources[0].take_by(1, USER_INITIATED, ANYTIME, ANYTIME);
+        self.track_screen_change(&before);
+        crate::emit_log(&format!("MODES: explicit start screen claim accepted={accepted} {}", self.diagnostics()));
+        accepted
+    }
+
     /// ccNC boot is not a user request. Keep the usual ANYTIME priority and
     /// leave a receiver Take/Borrow that arrived during RECORD untouched.
     pub(crate) fn claim_ccnc_screen(&mut self) {
@@ -1598,6 +1611,19 @@ mod speech_resource_tests {
             assert_eq!(m.apps[if speech{0}else{2}],1);
         }
     }
+    #[test] fn explicit_start_takes_only_a_screen_the_car_would_give_to_the_user() {
+        for (take, taken) in [(ANYTIME, true), (USER_INITIATED, true), (NEVER, false)] {
+            let mut m = Modes::initial();
+            m.resources[0] = Resource::owned(2, take, ANYTIME);
+            let audio = m.resources[1].clone();
+            assert_eq!((m.claim_for_explicit_start(), m.screen_owned()), (taken, taken), "take={take}");
+            assert_eq!(m.resources[1], audio);
+        }
+        let mut own = Modes::initial();
+        own.resources[0] = Resource::owned(1, ANYTIME, ANYTIME);
+        assert!(!own.claim_for_explicit_start());
+    }
+
     #[test] fn peugeot_rcc_claims_screen_when_receiver_relaxes_take_from_never_to_user_initiated() {
         let info = Value::dict(vec![("modes", Value::dict(vec![
             ("resources", Value::array(vec![
