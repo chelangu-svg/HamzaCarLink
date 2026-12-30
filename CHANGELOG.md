@@ -1,6 +1,6 @@
 # 更新记录
 
-## 未发布
+## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
 
 - 新增 Android Auto 车机输出（实验，有线）：插上支持 Android Auto 的车机会自动识别；声音经数据线送到车机。很多原厂车机只认谷歌证书，可能拒绝连接；有证书的可以在“设置”里导入
 - 新增无线 CarPlay、有线 CarPlay 输出（实验），来自开源项目 HyperCar。需要 Android 12；有线还需要 Root 和为这台手机内核编译的组件

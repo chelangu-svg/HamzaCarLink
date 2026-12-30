@@ -175,7 +175,7 @@
     <string name="phone_export_cert_title">"Include failed MFi certificates?"</string>
     <string name="phone_email">"Email"</string>
     <string name="phone_email_copied">"No email app found. Email address copied."</string>
-    <string name="phone_export_cert_hint">"Rejected accessory certificates in this session: %1$d. Certificates may contain unique device identifiers. Please email the exported TXT file as an attachment to %2$s instead of posting it publicly."</string>
+    <string name="phone_export_cert_hint">This log holds %1$d head-unit authentication certificate(s), useful for diagnosing failed connections. They identify your car. The file stays on this phone; do not post it publicly.</string>
     <string name="phone_export_cert_include">"Include certificates"</string>
     <string name="phone_export_cert_skip">"Logs only"</string>
     <string name="phone_export">"Export"</string>

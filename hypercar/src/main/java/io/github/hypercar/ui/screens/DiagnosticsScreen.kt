@@ -141,7 +141,7 @@ private fun Header(
         AlertDialog(
             onDismissRequest = { certificates = emptyList() },
             title = { Text(stringResource(R.string.phone_export_cert_title)) },
-            text = { Text(stringResource(R.string.phone_export_cert_hint, certificates.size, SUPPORT_EMAIL)) },
+            text = { Text(stringResource(R.string.phone_export_cert_hint, certificates.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     HyperCarRepo.exportLogs(certificates)

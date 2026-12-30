@@ -175,7 +175,7 @@
     <string name="phone_export_cert_title">"附带验证失败的 MFi 证书？"</string>
     <string name="phone_email">"电子邮箱"</string>
     <string name="phone_email_copied">"未找到邮件应用，已复制邮箱地址。"</string>
-    <string name="phone_export_cert_hint">"本次运行记录了 %1$d 份验证失败的车机证书，可能包含设备唯一标识。建议将导出的 TXT 文件作为邮件附件发送至 %2$s，请勿公开上传。"</string>
+    <string name="phone_export_cert_hint">这次记录到 %1$d 份车机认证证书，可用来分析连接失败的原因。它会标识你的车机，只保存在手机里；请不要发到公开的地方。</string>
     <string name="phone_export_cert_include">"附带证书导出"</string>
     <string name="phone_export_cert_skip">"仅导出日志"</string>
     <string name="phone_export">"导出"</string>
