@@ -131,6 +131,8 @@ class Iap2SenderSession internal constructor(
     private val log: (String) -> Unit,
     /** 本机真实蓝牙 MAC（0x4300/0x4E0E 的传输标识；真车会校验）。 */
     private val bluetoothMac: String = "02:00:00:00:00:00",
+    /** 有线连接时手机的 USB 序列号；null = 无线。 */
+    private val usbSerial: String? = null,
     /** 本机蓝牙名（0x4E09 设备信息）。 */
     private val deviceName: String = "HamzaCarLink",
     /** 每次拿到/更新端点即回调（0x5703 与 0x4301 各触发一次，保活期 0x4301 重发也触发）。 */
@@ -810,8 +812,9 @@ class Iap2SenderSession internal constructor(
         // ID8.5 reports both transport identifiers during the declared greetings.
         if (!id85 && profile.id != HeadUnitProfiles.LINCOLN_ID && profile.sendTransportIdentifier &&
             allowsGreeting(Iap2MessageIds.DEVICE_TRANSPORT_IDENTIFIER)) {
-            sendFireAndForget(Iap2MessageIds.DEVICE_TRANSPORT_IDENTIFIER, Iap2Csm.string(0, bluetoothMac))
-            log("iap2 tx=0x4e0e 设备传输标识（mac=$bluetoothMac）")
+            sendFireAndForget(Iap2MessageIds.DEVICE_TRANSPORT_IDENTIFIER,
+                if (usbSerial != null) Iap2Messages.deviceTransportIdentifier(bluetoothMac, usbSerial) else Iap2Csm.string(0, bluetoothMac))
+            log("iap2 tx=0x4e0e 设备传输标识（mac=$bluetoothMac usb=${usbSerial != null}）")
         }
         log(
             if (endpoint.ssid.isNullOrEmpty() && endpoint.ipAddresses.isEmpty()) {
@@ -1737,7 +1740,7 @@ class Iap2SenderSession internal constructor(
 
     private fun carPlayAvailabilityBody(): ByteArray {
         val id9 = profile.id == HeadUnitProfiles.BMW_ID9.id
-        val body = Iap2Messages.carPlayAvailability(bluetoothMac, includeWiredGroup = usesDualAvailability || wiredUsb)
+        val body = Iap2Messages.carPlayAvailability(bluetoothMac, includeWiredGroup = usesDualAvailability || wiredUsb, usbSerial = usbSerial)
         if (id9) log("ID9-4300: groups=0,1 csmBytes=${body.size + Iap2Csm.HEADER_BYTES} " +
             "group0Available=true identifierChars=24 identifierSource=local-bt-sha256; " +
             "single-variable experiment, not confirmed SETUP-400 fix")

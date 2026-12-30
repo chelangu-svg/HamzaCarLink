@@ -655,14 +655,15 @@ object Iap2Messages {
         Iap2Csm.u8(0, protocolId) + Iap2Csm.u16(1, sessionId)
 
     /** 0x4300: nested field 0 is availability, not a transport type. */
-    fun carPlayAvailability(bluetoothMac: String, includeWiredGroup: Boolean = false): ByteArray {
+    fun carPlayAvailability(bluetoothMac: String, includeWiredGroup: Boolean = false, usbSerial: String? = null): ByteArray {
         val wireless = Iap2Csm.group(1, Iap2Csm.u8(0, 1), Iap2Csm.string(1, bluetoothMac))
         if (!includeWiredGroup) return wireless
-        return Iap2Csm.group(0, Iap2Csm.u8(0, 1), Iap2Csm.string(1, wiredTransportIdentifier(bluetoothMac))) + wireless
+        return Iap2Csm.group(0, Iap2Csm.u8(0, 1), Iap2Csm.string(1, usbSerial ?: wiredTransportIdentifier(bluetoothMac))) + wireless
     }
 
-    fun deviceTransportIdentifier(bluetoothMac: String): ByteArray =
-        Iap2Csm.string(0, bluetoothMac) + Iap2Csm.string(1, wiredTransportIdentifier(bluetoothMac))
+    /** 有线时 [usbSerial] 必须是车机枚举手机时看到的 USB 序列号，车机靠它认出是同一台手机。 */
+    fun deviceTransportIdentifier(bluetoothMac: String, usbSerial: String? = null): ByteArray =
+        Iap2Csm.string(0, bluetoothMac) + Iap2Csm.string(1, usbSerial ?: wiredTransportIdentifier(bluetoothMac))
 
     /** Compatibility encodings only. Never change the native ID9/Lincoln identifier. */
     internal fun alternateAvailability(mac: String, dual: Boolean): ByteArray? {

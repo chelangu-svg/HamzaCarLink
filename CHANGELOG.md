@@ -1,5 +1,10 @@
 # 更新记录
 
+## [1.4.5](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.5)
+
+- 有线 CarPlay：USB、车机认证和投屏三个环节报同一个手机身份，之前各报各的，车机可能认不出是同一台手机
+- 有线 CarPlay：日志记录车机声明的显示能力
+
 ## [1.4.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.4)
 
 - 有线 CarPlay：通过车机认证后，主动查找车机的投屏网络和端口，不再依赖 Shizuku

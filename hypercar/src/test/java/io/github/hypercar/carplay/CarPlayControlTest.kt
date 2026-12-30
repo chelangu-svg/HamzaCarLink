@@ -46,6 +46,19 @@ class CarPlayControlTest {
         assertTrue(WiredState().ended)
     }
 
+    @Test fun `usb, iap2 and the kernel module agree on who the phone is`() {
+        val serial = WiredUsbController.USB_SERIAL
+        val module = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+            .map { java.io.File(it, "carplay-usb/kmod/carplay_gadget.c") }.first { it.exists() }.readText()
+        assertTrue("serial_str = \"$serial\"" in module)
+        val mac = "AC:12:34:56:78:9A"
+        for (body in listOf(io.github.hypercar.iap2.Iap2Messages.carPlayAvailability(mac, true, serial),
+            io.github.hypercar.iap2.Iap2Messages.deviceTransportIdentifier(mac, serial))) {
+            val text = String(body, Charsets.ISO_8859_1)
+            assertTrue(serial in text && mac in text)
+        }
+    }
+
     @Test fun `timeout says which side did not answer`() {
         val reason = io.github.hypercar.wired.WiredUsbController::timeoutReason
         assertTrue(reason(true) != reason(false))

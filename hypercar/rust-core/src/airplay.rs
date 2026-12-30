@@ -6266,6 +6266,11 @@ async fn setup_and_read_info(
         Ok(value) if value.as_dict().map(|d| !d.is_empty()).unwrap_or(false) => {
             if let Some(trace) = channel.id9_trace.get() { emit_log(&format!("{trace} INFO_RESULT source=session_info")); }
             emit_log("AIRPLAY: 会话内 /info 成功，采用本轮车机显示能力");
+            // HamzaCarLink: the receiver's full declaration, to tell why an accepted session shows no picture.
+            let text: Vec<char> = format!("{value:?}").chars().collect();
+            for (part, chunk) in text.chunks(900).enumerate() {
+                emit_log(&format!("INFO-DUMP part={part} {}", chunk.iter().collect::<String>()));
+            }
             if let Some(contexts) = crate::receiver_ui::info_context_summary(&value, bmw_session_info) {
                 emit_log(&format!("RECEIVER-UI: RTSP#{} /info ui_context_advertised={advertise_map_context} {contexts}", channel.trace_id()));
             }

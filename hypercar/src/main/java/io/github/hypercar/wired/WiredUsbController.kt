@@ -18,6 +18,7 @@ import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.iap2.CarPlayEndpoint
 import io.github.hypercar.iap2.Iap2SenderSession
 import io.github.hypercar.iap2.UsbIap2LinkChannel
+import io.github.hypercar.net.PhoneIdentitySnapshot
 import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
@@ -71,6 +72,22 @@ object WiredUsbController {
     ) {
         /** 会话已经结束，不需要再保活。 */
         val ended get() = !running && !busy && (stage == Stage.IDLE || stage == Stage.FAILED)
+    }
+
+    /** 与内核组件 carplay_gadget.c 的 serial_str 默认值相同：车机枚举到的 USB 序列号。 */
+    internal const val USB_SERIAL = "00008110000000000000001E"
+    private const val FALLBACK_ADDRESS = "02:00:00:00:00:01"
+
+    /** iAP2 和投屏会话必须报同一个设备地址，否则车机对不上是同一台手机。 */
+    @Volatile private var deviceAddress = FALLBACK_ADDRESS
+
+    /** 普通应用只能读到假的蓝牙地址，用已有的 Root 读真实的；读不到就两处都用同一个备用地址。 */
+    private fun readDeviceAddress(): String {
+        val raw = runCatching {
+            val p = ProcessBuilder("su", "-c", "settings get secure bluetooth_address").redirectErrorStream(true).start()
+            if (!p.waitFor(4L, TimeUnit.SECONDS)) { p.destroy(); null } else p.inputStream.bufferedReader().readText()
+        }.getOrNull()
+        return PhoneIdentitySnapshot.normalize(raw) ?: FALLBACK_ADDRESS
     }
 
     /** 车机公布了端口就先试它，再试两个常见的。 */
@@ -532,10 +549,14 @@ object WiredUsbController {
                 else -> HeadUnitProfiles.GENERIC
             }
 
+            deviceAddress = readDeviceAddress()
+            log("device address source=${if (deviceAddress == FALLBACK_ADDRESS) "fallback" else "bluetooth"}")
             log("starting Iap2SenderSession (wiredUsb=true profile=${profile.id})")
             val session = Iap2SenderSession(
                 channel = link,
                 log = ::log,
+                bluetoothMac = deviceAddress,
+                usbSerial = USB_SERIAL,
                 deviceName = "HamzaCarLink",
                 context = context,
                 profile = profile,
@@ -740,7 +761,7 @@ object WiredUsbController {
                 .also { carWithOwnerSeq.set(it) }
         } else 0L
         val cfgJson = JSONObject()
-            .put("device_id", "02:00:00:00:00:01")
+            .put("device_id", deviceAddress)
             .put("device_name", "HamzaCarLink")
             .put("car_ip", scopedHost)
             .put("airplay_port", port)
