@@ -56,9 +56,9 @@ object CarLifeLauncher {
     enum class Availability { READY, MISSING, DISABLED, NO_ENTRY;
         fun note(app: CarLifeApp) = when (this) {
             READY -> when {
-                app == CarLifeApp.BAIDU -> "独立安装的百度 CarLife+，实验功能，能否接入要实测"
-                app.guided -> "实验功能：需在 ${app.label} 里点一次“开始连接”"
-                else -> "使用手机自带的 ${app.label}，手机可独立使用"
+                app == CarLifeApp.BAIDU -> "实验功能，使用手机上安装的百度 CarLife+"
+                app.guided -> "实验功能，每次要在手机上点一下“开始连接”"
+                else -> "手机自带，投屏时手机可以照常用"
             }
             MISSING -> "这台手机没有安装 ${app.label}"
             DISABLED -> "${app.label} 已被停用，请在系统设置里启用"

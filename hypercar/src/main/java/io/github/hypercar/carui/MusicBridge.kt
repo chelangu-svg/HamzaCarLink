@@ -416,7 +416,7 @@ class MusicNotificationListener : NotificationListenerService() {
 
 object MusicBridge {
 
-    private const val TAG = "HyperCar-Music"
+    private const val TAG = "HamzaCarLink-Music"
     private val main = Handler(Looper.getMainLooper())
 
     private val _state = MutableStateFlow(NowPlaying())

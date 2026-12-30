@@ -122,17 +122,6 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
-
-        <activity
-            android:name=".ui.MainActivity"
-            android:exported="false"
-            android:theme="@style/Theme.HyperCar"
-            android:launchMode="singleTask"
-            android:screenOrientation="fullUser"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|locale|layoutDirection"
-            android:windowSoftInputMode="adjustResize">
-        </activity>
-
         <!-- P1：自绘车机首页。由 CarUiCaster 通过 Shizuku shell 的 am start 放到 D1 副屏，
              故 exported=true；launchMode=singleTask 避免重复实例。 -->
         <activity

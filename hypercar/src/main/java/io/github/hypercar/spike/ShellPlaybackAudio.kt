@@ -125,7 +125,7 @@ class ShellPlaybackAudio {
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC, original, 0)
                 }
             } finally {
-                routeLease?.let { android.util.Log.i("HyperCar", "CARUI-AUDIO: ${it.release()}") }
+                routeLease?.let { android.util.Log.i("HamzaCarLink", "CARUI-AUDIO: ${it.release()}") }
             }
         }
     }
@@ -163,7 +163,7 @@ class ShellPlaybackAudio {
             val captureVolume = CaptureVolume(context)
             volume = captureVolume
             val volumeStatus = captureVolume.acquire(eagerRoute = eagerRoute)
-            android.util.Log.i("HyperCar", "CARUI-AUDIO: $volumeStatus")
+            android.util.Log.i("HamzaCarLink", "CARUI-AUDIO: $volumeStatus")
             val descriptors = ParcelFileDescriptor.createPipe()
             pipe = descriptors
             val death = IBinder.DeathRecipient { stop() }
@@ -198,7 +198,7 @@ class ShellPlaybackAudio {
                                 val detail = runCatching { current.volume.inspect(!nonzero) }
                                     .getOrElse { "route inspection failed: ${it.cause?.message ?: it.message}" }
                                 status = "capturing 48000Hz stereo PCM16; $detail"
-                                android.util.Log.i("HyperCar", "CARUI-AUDIO: $detail")
+                                android.util.Log.i("HamzaCarLink", "CARUI-AUDIO: $detail")
                                 lastInspect = now
                                 nonzero = false
                             }

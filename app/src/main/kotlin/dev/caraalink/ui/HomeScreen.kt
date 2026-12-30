@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caraalink.R
+import io.github.hypercar.carplay.CarPlayControl
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
 
@@ -36,6 +37,20 @@ data class HomeModel(
     val resolution: String,
     val fps: String,
     val notice: String? = null,
+    /** 只有输出是 CarPlay 时才有。 */
+    val carPlayInfo: CarPlayInfo? = null,
+)
+
+/** 首页上 CarPlay 特有的内容。 */
+class CarPlayInfo(
+    val needs: List<CarPlayControl.Need> = emptyList(),
+    /** 车型名；有线不用选，为 null。 */
+    val model: String? = null,
+    val busy: Boolean = false,
+    val canMakeDiscoverable: Boolean = false,
+    val resetCar: String? = null,
+    /** 手机车联要用户自己点开时显示入口。 */
+    val openPhoneApp: Boolean = false,
 )
 
 class HomeActions(
@@ -46,6 +61,11 @@ class HomeActions(
     val onWireless: (Boolean) -> Unit = {},
     val onPickCar: () -> Unit = {},
     val onHelp: () -> Unit = {},
+    val onNeed: (CarPlayControl.Need) -> Unit = {},
+    val onModel: () -> Unit = {},
+    val onMakeDiscoverable: () -> Unit = {},
+    val onResetPairing: () -> Unit = {},
+    val onOpenPhoneApp: () -> Unit = {},
 )
 
 @Composable
@@ -68,9 +88,20 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
                 }
             }
             if (m.notice != null) Text(m.notice, fontSize = 13.sp, lineHeight = 19.sp, color = colors.error)
-            if (m.ui.active) BigButton("断开连接", quiet = true, onClick = a.onStop)
-            else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else if (m.output.isCarPlay) "打开 CarPlay 连接" else "开始连接", onClick = a.onStart)
+            if (m.carPlayInfo?.canMakeDiscoverable == true) BigButton("让车机找到手机", onClick = a.onMakeDiscoverable)
+            if (m.carPlayInfo?.openPhoneApp == true) BigButton("打开$sourceTitle", onClick = a.onOpenPhoneApp)
+            if (m.carPlayInfo?.resetCar != null) ResetPairingButton("重新和 ${m.carPlayInfo.resetCar} 配对", a.onResetPairing)
+            if (m.ui.active) BigButton("断开连接", enabled = m.carPlayInfo?.busy != true, quiet = true, onClick = a.onStop)
+            else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else "开始连接", onClick = a.onStart)
             TextButton(onClick = a.onHelp, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("连接帮助 ›") }
+        }
+    }
+    if (!m.ui.active && !m.carPlayInfo?.needs.isNullOrEmpty()) {
+        Section("连接前还差") {
+            m.carPlayInfo!!.needs.forEachIndexed { i, need ->
+                if (i > 0) RowDivider(true)
+                ValueRow(need.title, if (need == CarPlayControl.Need.PERMISSIONS || need == CarPlayControl.Need.OVERLAY) "去允许" else "去打开", need.note, needIcon(need)) { a.onNeed(need) }
+            }
         }
     }
     Section {
@@ -89,10 +120,14 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
                 Choice(Output.ANDROID_AUTO, Output.ANDROID_AUTO.title, "实验功能，只支持有线；很多原厂车机只认谷歌证书，可能拒绝连接"),
                 *(if (m.carPlay) arrayOf(
                     Choice(Output.CARPLAY_WIRELESS, Output.CARPLAY_WIRELESS.title, "实验功能，车机要支持无线 CarPlay"),
-                    Choice(Output.CARPLAY_WIRED, Output.CARPLAY_WIRED.title, "实验功能，需要 Root 和对应手机内核的组件"),
+                    Choice(Output.CARPLAY_WIRED, Output.CARPLAY_WIRED.title, "实验功能，需要 Root 和配套的 Root 模块"),
                 ) else emptyArray()),
                 Choice(Output.LOCAL, Output.LOCAL.title, "在手机上预览并操作，不需要车机"),
             ), m.output, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onOutput)
+            if (m.carPlayInfo?.model != null) {
+                RowDivider(true)
+                ValueRow("车型", m.carPlayInfo.model, icon = RowIcon(R.drawable.ic_directions_car, Tile.Orange), onClick = a.onModel)
+            }
             if (m.output == Output.CARBITLINK) {
                 RowDivider(true)
                 RowScaffold("连接", null, RowIcon(R.drawable.ic_swap, Tile.Orange)) {
@@ -105,4 +140,12 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             }
         }
     }
+}
+
+private fun needIcon(need: CarPlayControl.Need) = when (need) {
+    CarPlayControl.Need.PERMISSIONS -> RowIcon(R.drawable.ic_lock, Tile.Navy)
+    CarPlayControl.Need.BLUETOOTH -> RowIcon(R.drawable.ic_smartphone, Tile.Blue)
+    CarPlayControl.Need.WIFI -> RowIcon(R.drawable.ic_wifi, Tile.Blue)
+    CarPlayControl.Need.LOCATION -> RowIcon(R.drawable.ic_location_on, Tile.Red)
+    CarPlayControl.Need.OVERLAY -> RowIcon(R.drawable.ic_open_in_new, Tile.Indigo)
 }

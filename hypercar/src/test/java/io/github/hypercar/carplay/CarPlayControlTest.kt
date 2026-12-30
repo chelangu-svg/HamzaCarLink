@@ -1,0 +1,43 @@
+package io.github.hypercar.carplay
+
+import io.github.hypercar.session.StartupReadiness
+import io.github.hypercar.wired.WiredUsbController
+import io.github.hypercar.wired.WiredUsbController.Stage
+import io.github.hypercar.wired.WiredUsbController.WiredState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CarPlayControlTest {
+    @Test fun `waiting for the car can be stopped, a finished stop cannot`() {
+        assertTrue(CarPlayControl.wiredStatus(WiredState(stage = Stage.WAITING_CAR)).active)
+        assertFalse(CarPlayControl.wiredStatus(WiredState()).active)
+        assertEquals(4, CarPlayControl.wiredStatus(WiredState(running = true, stage = Stage.STREAMING)).step)
+    }
+
+    @Test fun `a half finished stop keeps the disconnect button`() {
+        val stuck = CarPlayControl.wiredStatus(WiredState(stage = Stage.FAILED, mustStop = true, error = "x"))
+        assertTrue(stuck.active && stuck.problem)
+        assertFalse(CarPlayControl.wiredStatus(WiredState(stage = Stage.FAILED, error = "x")).active)
+    }
+
+    @Test fun `start failures say what to do and whether to disconnect first`() {
+        assertEquals(false, WiredUsbController.startError(4, "").second)
+        assertTrue(WiredUsbController.startError(1, "Permission denied").first.contains("Root"))
+        assertEquals(true, WiredUsbController.startError(1, "").second)
+    }
+
+    @Test fun `overlay is only needed for automatic connection`() {
+        val r = StartupReadiness("carwith", bluetoothEnabled = true, wifiEnabled = true, locationEnabled = true, overlayAllowed = false)
+        assertEquals(emptyList<CarPlayControl.Need>(), CarPlayControl.needs(r, false))
+        assertEquals(listOf(CarPlayControl.Need.OVERLAY), CarPlayControl.needs(r, true))
+    }
+
+    @Test fun `protocol steps are told in plain words`() {
+        for (step in listOf("等待车机开启 CarPlay", "静默加入车机热点", "Rust 核心层协商 AirPlay 会话")) {
+            val (text, _) = CarPlayControl.plainStep(step)
+            assertFalse(text!!.contains("iAP2") || text.contains("AirPlay") || text.contains("Rust"))
+        }
+    }
+}

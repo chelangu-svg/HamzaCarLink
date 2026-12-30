@@ -1,7 +1,5 @@
 package dev.caraalink.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,20 +27,18 @@ import dev.caraalink.update.Updater
 
 @Composable
 fun AboutScreen() = Page("关于", "HamzaCarLink ${BuildConfig.VERSION_NAME}") {
-    val context = LocalContext.current
-    fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-    if (UpdateCheck.repo.isNotBlank()) Section("更新") { UpdateRow(::open) }
+    if (UpdateCheck.repo.isNotBlank()) Section("更新") { UpdateRow() }
     Section {
         ValueRow("许可", "GPL-3.0", "自由软件，不提供任何担保", RowIcon(R.drawable.ic_info, Tile.Blue))
     }
     Text(
-        "本应用与小米、亿连、百度等公司没有关联，相关名称只用来说明兼容对象。画面和触摸只在手机与车机之间传输，应用不含统计和上报；只有点“检查更新”和“更新”时才会访问 GitHub。\n\n行车时请勿操作手机。",
+        "本应用与小米、亿连、百度等公司没有关联，相关名称只用来说明兼容对象。画面和触摸只在手机与车机之间传输，应用不含统计和上报。\n\n行车时请勿操作手机。",
         Modifier.padding(horizontal = 6.dp), fontSize = 13.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 @Composable
-private fun UpdateRow(open: (String) -> Unit) {
+private fun UpdateRow() {
     val context = LocalContext.current
     val state = Updater.state
     val current = BuildConfig.VERSION_NAME
@@ -58,7 +54,7 @@ private fun UpdateRow(open: (String) -> Unit) {
                 waiting = runCatching { context.startActivity(Updater.permissionIntent(context)) }.isSuccess
             }
             else -> runCatching { context.startActivity(Updater.installIntent(context, ready.file)) }
-                .onFailure { note = "无法打开系统安装界面，请到发布页下载" }
+                .onFailure { note = "打不开系统安装界面，请重试" }
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -76,28 +72,18 @@ private fun UpdateRow(open: (String) -> Unit) {
     }
 
     val icon = RowIcon(R.drawable.ic_system_update, Tile.Green)
-    fun update(r: UpdateCheck.Release) = if (r.apk != null) Updater.download(context, r) else open(r.page)
+    fun update(r: UpdateCheck.Release) = if (r.apk != null) Updater.download(context, r) else note = "安装包还没准备好，请稍后再试"
     when (state) {
         Updater.State.Idle -> ValueRow("检查更新", "检查", "当前版本 $current", icon) { Updater.check() }
         Updater.State.Checking -> ValueRow("检查更新", "检查中…", "当前版本 $current", icon)
         Updater.State.UpToDate -> ValueRow("检查更新", "检查", "已是最新版本 $current", icon) { Updater.check() }
         Updater.State.NothingPublished -> ValueRow("检查更新", "检查", "还没有发布任何版本", icon) { Updater.check() }
-        is Updater.State.Available -> ValueRow("有新版本 ${state.release.version}", if (state.release.apk != null) "更新" else "去下载", "当前版本 $current", icon) { update(state.release) }
+        is Updater.State.Available -> ValueRow("有新版本 ${state.release.version}", "更新", note ?: "当前版本 $current", icon) { update(state.release) }
         is Updater.State.Downloading -> {
             ValueRow("正在下载 ${state.release.version}", "${state.percent}%", "下载完会自动打开安装界面", icon)
             LinearProgressIndicator(progress = { state.percent / 100f }, Modifier.fillMaxWidth().padding(start = 62.dp, end = 18.dp, bottom = 12.dp))
         }
         is Updater.State.Ready -> ValueRow("${state.release.version} 已下载", "安装", note ?: "签名已核对，安装后设置会保留", icon) { install(state) }
         is Updater.State.Failed -> ValueRow("检查更新", "重试", state.message, icon) { state.release?.let(::update) ?: Updater.check() }
-    }
-    val page = when (state) {
-        is Updater.State.Available -> state.release.page
-        is Updater.State.Ready -> state.release.page
-        is Updater.State.Failed -> state.release?.page
-        else -> null
-    }
-    if (page != null) {
-        RowDivider(true)
-        ValueRow("更新内容", "查看", "也可以在发布页手动下载", RowIcon(R.drawable.ic_open_in_new, Tile.Blue)) { open(page) }
     }
 }

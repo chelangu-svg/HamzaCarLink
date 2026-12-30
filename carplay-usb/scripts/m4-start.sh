@@ -44,7 +44,7 @@ pkill -f "carplay-usbd watch-gadget" 2>/dev/null || true
 pkill -f "carplay-usbd daemon" 2>/dev/null || true
 pkill -f "WiredAudioHelper" 2>/dev/null || true
 pkill -f "logcat.*m4_app.log" 2>/dev/null || true
-pkill -f "HyperCarWiredUI" 2>/dev/null || true
+pkill -f "HamzaCarLinkWiredUI" 2>/dev/null || true
 if lsmod | grep -q '^carplay_gadget '; then
   i=0
   while lsmod | grep -q '^carplay_gadget ' && [ "$i" -lt 6 ]; do
@@ -67,7 +67,7 @@ rm -f "$SOCK" "$AUDIO_SOCK" "$LOG" "$AUDIO_LOG" "$APP_LOG"
 ip -6 rule del pref 10500 2>/dev/null || true
 logcat -c
 # Persist key CarPlay/audio/bitrate logs across logcat rotation for post-drive diagnosis.
-nohup logcat -v time -s HyperCarWired HyperCarWiredUI HyperCarWiredShell HyperCar > "$APP_LOG" 2>&1 </dev/null &
+nohup logcat -v time -s HamzaCarLinkWired HamzaCarLinkWiredUI HamzaCarLinkWiredShell HamzaCarLink > "$APP_LOG" 2>&1 </dev/null &
 
 # Save current phone orientation lock once so m4-stop.sh can restore it (CarWith may unlock it).
 ROT_FILE=/data/local/tmp/m4_saved_rot
@@ -197,11 +197,11 @@ fi
 
 if ! pidof io.github.hamzacarlink.app >/dev/null 2>&1; then
   echo "[m4] waking io.github.hamzacarlink.app (HyperOS drops broadcasts to cold apps)..."
-  am start -n io.github.hamzacarlink.app/io.github.hypercar.ui.MainActivity >/dev/null 2>&1 || true
+  am start -n io.github.hamzacarlink.app/dev.caraalink.MainActivity >/dev/null 2>&1 || true
   sleep 1.5
 fi
 
-echo "[m4] triggering HyperCar wired session (profile=$PROFILE mode=$MODE audio=$AUDIO tone=$TONE)..."
+echo "[m4] triggering HamzaCarLink wired session (profile=$PROFILE mode=$MODE audio=$AUDIO tone=$TONE)..."
 am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbReceiver \
   -a io.github.hypercar.START_WIRED_USB \
   --es socket_path "$SOCK" \
@@ -211,5 +211,5 @@ am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbRece
   --ez audio "$AUDIO" \
   --ez tone "$TONE"
 
-echo "[m4] ready! Monitor with: logcat -s HyperCarWired"
+echo "[m4] ready! Monitor with: logcat -s HamzaCarLinkWired"
 echo "[m4] SAFETY: run 'sh /data/local/tmp/m4-stop.sh' BEFORE unplugging USB cable!"

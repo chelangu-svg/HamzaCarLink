@@ -1,4 +1,4 @@
-package io.github.hypercar.ui.screens
+package io.github.hypercar.carplay
 
 import androidx.compose.ui.platform.LocalContext
 import io.github.hypercar.R
@@ -28,7 +28,7 @@ private const val DiscoveryBusy = "正在等待系统授权，请先完成或取
 
 /** 选车即申请增强发现，不再提供第二个选车/授权入口。 */
 @Composable
-internal fun rememberCarSelection(): (String?, String?) -> Unit {
+fun rememberCarSelection(): (String?, String?) -> Unit {
     val context = LocalContext.current
     var busy by rememberSaveable { mutableStateOf(false) }
     var dialogOpen by rememberSaveable { mutableStateOf(false) }

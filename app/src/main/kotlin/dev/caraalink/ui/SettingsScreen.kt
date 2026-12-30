@@ -37,6 +37,8 @@ import dev.caraalink.link.TouchCalibration
 import dev.caraalink.root.RootShell
 import dev.caraalink.root.RootTweak
 import dev.caraalink.R
+import dev.caraalink.carplay.CarPlayOutput
+import io.github.hypercar.carplay.CarPlayControl
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.AudioOutput
 import dev.caraalink.video.ScaleMode
@@ -44,11 +46,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class SettingsPage { CALIBRATION, ROOT }
+enum class SettingsPage { CALIBRATION, ROOT, CAR_MODEL }
 
 @Composable
 fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类设置在下次连接时生效") {
     val c = LocalContext.current
+    val output = AppSettings.output(c)
+    // CarPlay 的画面尺寸、码率和触控都由车机决定，只列出它真正用得上的设置。
+    if (output.isCarPlay && CarPlayOutput.available) CarPlaySections(output == AppSettings.Output.CARPLAY_WIRED) { onOpen(SettingsPage.CAR_MODEL) }
+    else {
     Section("画面") {
         ChoiceRow("分辨率", "车机输出始终按车机要求；这里限制的是向 CarWith 请求的画面", listOf(
             Choice(0, "跟随车机", "最清晰"), Choice(1080, "最高 1080P"), Choice(720, "最高 720P", "手机发热或卡顿时选用"), Choice(480, "最高 480P"),
@@ -88,17 +94,23 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类�
         RowDivider(true)
         SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c), icon = RowIcon(R.drawable.ic_restart_alt, Tile.Blue)) { AppSettings.setAutoReconnect(c, it) }
     }
+    }
     BackgroundSection(c)
-    Section("高级") {
+    if (!output.isCarPlay) Section("高级") {
         AndroidAutoCertificateRow(c)
         RowDivider(true)
         ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
     }
     Section("调试日志") {
-        SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c), icon = RowIcon(R.drawable.ic_bug, Tile.Orange)) { AppSettings.setVerboseLogging(c, it) }
+        SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c), icon = RowIcon(R.drawable.ic_bug, Tile.Orange)) {
+            AppSettings.setVerboseLogging(c, it)
+            if (output.isCarPlay && CarPlayOutput.available) CarPlayControl.setLogging(it)
+        }
         RowDivider(true)
-        SwitchRow("画面上显示帧率", null, AppSettings.debugOverlay(c), icon = RowIcon(R.drawable.ic_visibility, Tile.Teal)) { AppSettings.setDebugOverlay(c, it) }
-        RowDivider(true)
+        if (!output.isCarPlay) {
+            SwitchRow("画面上显示帧率", null, AppSettings.debugOverlay(c), icon = RowIcon(R.drawable.ic_visibility, Tile.Teal)) { AppSettings.setDebugOverlay(c, it) }
+            RowDivider(true)
+        }
         ValueRow("导出日志", "分享", "包含手机型号和车机信息，分享前请确认对象", icon = RowIcon(R.drawable.ic_log, Tile.Blue)) {
             runCatching { c.startActivity(Intent.createChooser(DiagnosticLogger(c, "share").shareAllLogsIntent(), "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }

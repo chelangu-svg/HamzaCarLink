@@ -27,6 +27,7 @@ import io.github.hypercar.spike.SpikeCaster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -44,7 +45,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *      [UsbSocketProvider].
  */
 object WiredUsbController {
-    private const val TAG = "HyperCarWired"
+    private const val TAG = "HamzaCarLinkWired"
+    private const val NO_ROOT = "没有拿到 Root 权限，请在 KernelSU 或 Magisk 里允许 HamzaCarLink"
     private const val VIDEO_WIDTH = 800
     private const val VIDEO_HEIGHT = 456
     private const val VIDEO_FPS = 60
@@ -58,13 +60,18 @@ object WiredUsbController {
     data class WiredState(
         val running: Boolean = false,
         val busy: Boolean = false,
-        val phase: String = "待机",
-        val lastLog: String = "",
+        val stage: Stage = Stage.IDLE,
+        /** 给用户看的失败原因；技术细节只进日志。 */
+        val error: String? = null,
+        /** 断开没有做完，数据线还不能拔。 */
+        val mustStop: Boolean = false,
         val profileId: String = "generic",
         val mode: String = "ui",
         val audioEnabled: Boolean = true,
         val toneEnabled: Boolean = false,
     )
+
+    enum class Stage { IDLE, STARTING, WAITING_CAR, HANDSHAKE, CONNECTED, STREAMING, STOPPING, FAILED }
 
     private val _state = MutableStateFlow(WiredState())
     val state: StateFlow<WiredState> = _state.asStateFlow()
@@ -139,7 +146,9 @@ object WiredUsbController {
         _state.value = _state.value.copy(
             running = true,
             busy = false,
-            phase = "正在连接 carplay-usbd",
+            stage = Stage.STARTING,
+            error = null,
+            mustStop = false,
             profileId = profileId,
             mode = activeVideoMode,
             audioEnabled = activeEnableAudio,
@@ -195,7 +204,7 @@ object WiredUsbController {
                     height = VIDEO_HEIGHT,
                     fps = VIDEO_FPS,
                     bitrate = VIDEO_BITRATE,
-                    tag = "HyperCarWiredUI",
+                    tag = "HamzaCarLinkWiredUI",
                     preferredCodec = VideoCodec.H264,
                     receiverRateLimited = true,
                     engineToken = 0L,
@@ -252,7 +261,11 @@ object WiredUsbController {
             return
         }
         Log.i(TAG, "stopping wired session...")
-        _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
+        // 会话自己结束时，USB 组件还开着：保留原因，并提醒先断开再拔线。用户点的断开由 stopFromUi 继续更新。
+        _state.update {
+            if (it.busy) it.copy(running = false)
+            else it.copy(running = false, stage = Stage.FAILED, mustStop = true, error = it.error ?: "连接已经结束。拔线前请先点“断开连接”")
+        }
         val home = privateHome
         privateHome = null
         CarUiCaster.wiredUiRunning = false
@@ -333,30 +346,26 @@ object WiredUsbController {
 
     private fun log(line: String) {
         Log.i(TAG, line)
-        val phase = when {
-            line.contains("UI mode started") -> "真实界面推流中"
-            line.contains("CarWith launched") -> "CarWith 已拉起"
-            line.contains("test card") -> "测试画面推流中"
-            line.contains("CORE state=connected") -> "AirPlay 已连接"
-            line.contains("iap2Ready") || line.contains("MFi") -> "iAP2 握手中"
-            line.contains("waiting") -> "等待车机连接"
-            line.contains("stopped") -> "已停止"
-            else -> _state.value.phase
+        // CORE 明细里也会出现这些词，只看会话自己的日志。
+        val stage = when {
+            line.contains("UI mode started") || line.contains("CarWith launched") || line.contains("test card") -> Stage.STREAMING
+            line.contains("CORE state=connected") -> Stage.CONNECTED
+            line.startsWith("CORE") -> null
+            line.contains("iap2Ready=true") || line.contains("MFi") -> Stage.HANDSHAKE
+            line.startsWith("waiting") || line.startsWith("bridge state") -> Stage.WAITING_CAR
+            else -> null
         }
-        val noisy = line.startsWith("CORE stats ") ||
-            line.startsWith("CORE: MEDIA-TIMELINE:") ||
-            line.startsWith("CORE: AUDIO-UDP-RETRY:") ||
-            line.startsWith("CORE: AUDIO-PACING:") ||
-            line.startsWith("CORE: AUDIO-LEVEL:") ||
-            line.startsWith("CORE: AUDIO-FEEDBACK:") ||
-            line.startsWith("CORE: AUDIO-RTCP:") ||
-            line.startsWith("CORE: AUDIO: ") ||
-            line.startsWith("CORE: PIPELINE#") ||
-            line.startsWith("CORE: VIDEO:") ||
-            line.startsWith("CORE: VIDEO-FEEDBACK:") ||
-            line.startsWith("pushed sysaudio ")
-        if (noisy && phase == _state.value.phase) return
-        _state.value = _state.value.copy(phase = phase, lastLog = line.take(80))
+        val error = when {
+            line.startsWith("timed out waiting for iAP2") -> "车机没有响应。请确认车机支持有线 CarPlay，重新插线后再试"
+            line.startsWith("aborted before iAP2") -> "USB 连接中断，请重新插线后再试"
+            line.startsWith("CarWith launch failed") -> "打不开小米 CarWith，请先确认它在手机上能正常使用"
+            else -> null
+        }
+        _state.update {
+            // 用户已经点了断开，或已经开始出画面后，不被迟到的日志改回去。
+            val next = if (stage == null || !it.running || it.stage == Stage.STOPPING || it.stage > stage) it.stage else stage
+            if (next == it.stage && error == null) it else it.copy(stage = next, error = error ?: it.error)
+        }
     }
 
     /**
@@ -372,44 +381,53 @@ object WiredUsbController {
         if (_state.value.busy) return
         _state.value = _state.value.copy(
             busy = true,
-            phase = "正在启动有线桥接…",
+            stage = Stage.STARTING,
+            error = null,
+            mustStop = false,
             profileId = profileId,
             mode = mode,
             audioEnabled = audio,
             toneEnabled = tone,
-            lastLog = "调用 m4-start.sh",
         )
         Thread({
             try {
                 val cmd = "PROFILE='$profileId' MODE='$mode' AUDIO='$audio' TONE='$tone' sh /data/local/tmp/m4-start.sh"
                     .let { "[ -f /data/local/tmp/m4-start.sh ] || { echo '还没有刷入有线 CarPlay 的 Root 模块'; exit 4; }; $it" }
                 val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
-                val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
-                val finished = proc.waitFor(25L, TimeUnit.SECONDS)
-                if (!finished) {
+                // 第一次会弹 Root 授权，多留一点时间。脚本输出很短，等它结束再读不会堵住。
+                if (!proc.waitFor(40L, TimeUnit.SECONDS)) {
                     proc.destroyForcibly()
-                    _state.value = _state.value.copy(busy = false, phase = "启动超时", lastLog = "m4-start.sh 超过 25s")
+                    stop()
+                    failStart("启动超时，请先点“断开连接”，再重试", mustStop = true)
                     return@Thread
                 }
+                val out = readOutput(proc, "start")
                 val code = runCatching { proc.exitValue() }.getOrDefault(-1)
-                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(80) ?: "exit=$code"
-                val cur = _state.value
-                _state.value = cur.copy(
-                    busy = false,
-                    phase = if (code == 0) (cur.phase.takeIf { cur.running } ?: "等待插线/车机确认") else "启动失败 ($code)",
-                    lastLog = if (code == 0 && cur.running) cur.lastLog else summary,
-                )
+                if (code != 0) startError(code, out).let { (reason, loaded) -> failStart(reason, loaded) }
+                else _state.update { it.copy(busy = false, stage = if (it.stage == Stage.STARTING) Stage.WAITING_CAR else it.stage) }
             } catch (t: Throwable) {
-                _state.value = _state.value.copy(
-                    busy = false,
-                    phase = "启动异常",
-                    lastLog = if (t is java.io.IOException) "没有拿到 Root 权限" else t.message ?: t.javaClass.simpleName,
-                )
+                Log.w(TAG, "start failed", t)
+                failStart(if (t is java.io.IOException) NO_ROOT else "启动失败，请重试")
             }
         }, "wired-ui-start").apply {
             isDaemon = true
             start()
         }
+    }
+
+    private fun readOutput(proc: Process, name: String): String = runCatching {
+        if (proc.isAlive) "" else proc.inputStream.bufferedReader().readText()
+    }.getOrDefault("").also { out -> out.lineSequence().filter { it.isNotBlank() }.forEach { Log.i(TAG, "$name: $it") } }
+
+    private fun failStart(reason: String, mustStop: Boolean = false) =
+        _state.update { it.copy(busy = false, running = false, stage = Stage.FAILED, error = reason, mustStop = mustStop) }
+
+    /** 失败原因，以及内核组件是否可能已经加载（加载了就必须先断开再拔线）。 */
+    internal fun startError(code: Int, output: String): Pair<String, Boolean> = when {
+        code == 4 || output.contains("缺少 /data/local/tmp") -> "还没有安装有线 CarPlay 的 Root 模块" to false
+        code == 3 -> "Root 模块和这台手机的系统版本不匹配" to false
+        output.contains("denied", true) || output.contains("not allowed", true) -> NO_ROOT to false
+        else -> "启动失败（$code）。请先点“断开连接”，再拔线重试" to true
     }
 
     /**
@@ -418,35 +436,30 @@ object WiredUsbController {
      */
     fun stopFromUi() {
         if (_state.value.busy) return
-        _state.value = _state.value.copy(busy = true, phase = "正在安全停止…", lastLog = "调用 m4-stop.sh")
+        _state.update { it.copy(busy = true, stage = Stage.STOPPING, error = null, mustStop = false) }
         Thread({
             try {
                 // MUST run off the main thread (closes sockets, stops encoder & Tokio runtime).
                 stop()
                 val proc = ProcessBuilder("su", "-c", "sh /data/local/tmp/m4-stop.sh").redirectErrorStream(true).start()
-                val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
                 val finished = proc.waitFor(15L, TimeUnit.SECONDS)
                 if (!finished) proc.destroyForcibly()
                 val code = if (finished) runCatching { proc.exitValue() }.getOrDefault(-1) else -1
-                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(100) ?: "exit=$code"
-                _state.value = _state.value.copy(
-                    running = false,
-                    busy = false,
-                    phase = if (code == 0) "已安全停止" else "停止异常 ($code)",
-                    lastLog = summary,
-                )
+                readOutput(proc, "stop")
+                finishStop(code == 0)
             } catch (t: Throwable) {
-                _state.value = _state.value.copy(
-                    running = false,
-                    busy = false,
-                    phase = "停止异常",
-                    lastLog = t.message ?: t.javaClass.simpleName,
-                )
+                Log.w(TAG, "stop failed", t)
+                finishStop(false)
             }
         }, "wired-ui-stop").apply {
             isDaemon = true
             start()
         }
+    }
+
+    private fun finishStop(ok: Boolean) = _state.update {
+        it.copy(running = false, busy = false, stage = if (ok) Stage.IDLE else Stage.FAILED, mustStop = !ok,
+            error = if (ok) null else "没有完全断开。先不要拔线，再点一次“断开连接”")
     }
 
     private fun runSession(
@@ -502,7 +515,7 @@ object WiredUsbController {
             val session = Iap2SenderSession(
                 channel = link,
                 log = ::log,
-                deviceName = "HyperCar",
+                deviceName = "HamzaCarLink",
                 context = context,
                 profile = profile,
                 onIdentification = { ident ->
@@ -713,7 +726,7 @@ object WiredUsbController {
         } else 0L
         val cfgJson = JSONObject()
             .put("device_id", "02:00:00:00:00:01")
-            .put("device_name", "HyperCar")
+            .put("device_name", "HamzaCarLink")
             .put("car_ip", scopedHost)
             .put("airplay_port", port)
             .put("width", VIDEO_WIDTH)
@@ -787,7 +800,7 @@ object WiredUsbController {
                         height = VIDEO_HEIGHT,
                         fps = VIDEO_FPS,
                         bitrate = 4_000_000,
-                        tag = "HyperCarWiredUI",
+                        tag = "HamzaCarLinkWiredUI",
                         preferredCodec = VideoCodec.H264,
                         receiverRateLimited = true,
                         engineToken = engineToken,

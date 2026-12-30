@@ -46,7 +46,7 @@ if [ -f "$FLAG" ]; then
   update_prop_status "🔴 自动拉起: 已关闭"
   echo "状态: 🔴 已关闭"
   echo "已移除开关文件并停止后台监听。"
-  echo "说明: 如当前正在投屏，请仍先在 App 内点「安全停止有线 CarPlay」再拔线。"
+  echo "说明: 如当前正在投屏，请仍先在 App 内点「断开连接」再拔线。"
 else
   if [ ! -x "$WATCHER" ]; then
     update_prop_status "🟡 自动拉起: 缺少脚本"

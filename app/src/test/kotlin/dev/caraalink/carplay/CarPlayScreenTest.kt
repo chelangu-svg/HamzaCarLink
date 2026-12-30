@@ -8,9 +8,14 @@ import android.media.ImageReader
 import android.view.View
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import io.github.hypercar.HyperCarRuntime
-import io.github.hypercar.ui.MainActivity
+import dev.caraalink.MainActivity
+import dev.caraalink.settings.AppSettings
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -23,7 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** 用真正的协议核心（本机版）启动 CarPlay 模块并打开它的页面。没有本机版时跳过。 */
+/** 用真正的协议核心（本机版）打开主程序，检查 CarPlay 的首页、设置和车型页。没有本机版时跳过。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "zh-rCN-w393dp-h851dp-xhdpi", application = android.app.Application::class)
@@ -32,19 +37,37 @@ class CarPlayScreenTest {
 
     @Before fun needsHostCore() = assumeTrue(System.getProperty("hostCore") != null)
 
-    private fun open(wired: Boolean, shot: String, title: String) {
-        HyperCarRuntime.start(RuntimeEnvironment.getApplication(), wired, "carwith")
+    private fun open(output: AppSettings.Output, check: (ActivityScenario<MainActivity>) -> Unit) {
+        AppSettings.setOutput(RuntimeEnvironment.getApplication(), output)
+        ActivityScenario.launch(MainActivity::class.java).use { rule.waitForIdle(); check(it) }
         assertTrue(HyperCarRuntime.started)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            rule.waitForIdle()
-            scenario.onActivity { save(it.window.decorView, shot) }
-            assertTrue(title, rule.onAllNodesWithText(title, substring = true).fetchSemanticsNodes().isNotEmpty())
-        }
     }
 
-    @Test fun wireless() = open(false, "carplay-wireless", "无线 CarPlay")
+    private fun ActivityScenario<MainActivity>.shot(name: String) { rule.waitForIdle(); onActivity { save(it.window.decorView, name) } }
+    private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
-    @Test fun wired() = open(true, "carplay-wired", "有线 CarPlay")
+    @Test fun wireless() = open(AppSettings.Output.CARPLAY_WIRELESS) { s ->
+        s.shot("carplay-app-home")
+        rule.onNode(hasText("设置") and hasClickAction()).performClick()
+        s.shot("carplay-settings")
+        assertTrue(count("码率") == 0 && count("自动连接") > 0)
+        rule.onNode(hasText("最接近的车型", substring = true) and hasClickAction()).performScrollTo().performClick()
+        s.shot("carplay-models")
+        assertTrue(count("通用车型") > 0)
+        assertTrue(count("HyperCar") == 0)
+        rule.onNode(hasText("不知道选什么", substring = true) and hasClickAction()).performClick()
+        s.shot("carplay-model-dialog")
+        rule.onNode(hasText("选这个") and hasClickAction()).performClick()
+        rule.waitUntil(5000) { count("清除配对记录") > 0 }
+    }
+
+    @Test fun wired() = open(AppSettings.Output.CARPLAY_WIRED) { s ->
+        s.shot("carplay-app-wired")
+        assertTrue(count("开始连接") > 0)
+        rule.onNode(hasText("设置") and hasClickAction()).performClick()
+        s.shot("carplay-settings-wired")
+        assertTrue(count("从车机播放声音") > 0 && count("车型") == 0)
+    }
 
     private fun save(v: View, name: String) = ImageReader.newInstance(v.width, v.height, PixelFormat.RGBA_8888, 1).use { reader ->
         val node = RenderNode(name).apply { setPosition(0, 0, v.width, v.height) }

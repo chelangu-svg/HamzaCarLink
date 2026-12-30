@@ -32,6 +32,15 @@ class CarPlayOutputTest {
         assertEquals("carwith", CarPlayOutput.sourceKey(SourceId.CARWITH))
         assertEquals("carwith", CarPlayOutput.sourceKey(SourceId.OPPO_CAR))
         assertEquals("system_carlife", CarPlayOutput.sourceKey(SourceId.HONOR_AUTO))
+        assertEquals("system_carlife", CarPlayOutput.sourceKey(SourceId.BAIDU_CARLIFE))
         assertNull(CarPlayOutput.sourceKey(SourceId.GOOGLE_MAPS))
+    }
+
+    @Test fun `sources an output cannot use are explained`() {
+        assertNull(CarPlayOutput.unsupported(SourceId.CARWITH, wired = true))
+        assertNull(CarPlayOutput.unsupported(SourceId.TEST_PATTERN, wired = true))
+        assertNull(CarPlayOutput.unsupported(SourceId.VIVO_JOVI, wired = false))
+        org.junit.Assert.assertNotNull(CarPlayOutput.unsupported(SourceId.VIVO_JOVI, wired = true))
+        org.junit.Assert.assertNotNull(CarPlayOutput.unsupported(SourceId.TEST_PATTERN, wired = false))
     }
 }

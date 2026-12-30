@@ -18,7 +18,6 @@ import io.github.hypercar.core.LinkState
 import io.github.hypercar.session.HyperCarRepo
 import io.github.hypercar.shizuku.ShizukuState
 import io.github.hypercar.shizuku.ShizukuTools
-import io.github.hypercar.ui.MainActivity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,7 +105,7 @@ class BrowserProjectionService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val open = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java), flags)
+        val open = PendingIntent.getActivity(this, NOTIFICATION, (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()), flags)
         val stop = PendingIntent.getService(this, NOTIFICATION,
             Intent(this, BrowserProjectionService::class.java).setAction(STOP).setIdentifier(id)
                 .putExtra("ticket", id), flags)

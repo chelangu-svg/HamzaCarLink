@@ -28,7 +28,6 @@ import io.github.hypercar.session.HyperCarRepo
 import io.github.hypercar.session.StartupRequirements
 import io.github.hypercar.settings.ProjectionTarget
 import io.github.hypercar.settings.SettingsStore
-import io.github.hypercar.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -161,8 +160,7 @@ class YadeaProjectionService : Service() {
             NotificationChannel(CHANNEL, getString(R.string.notification_yadea), NotificationManager.IMPORTANCE_LOW)
         )
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val open = PendingIntent.getActivity(this, NOTIFICATION_ID, Intent(this, MainActivity::class.java)
-            .setAction(MainActivity.ACTION_SHOW_PROJECTION)
+        val open = PendingIntent.getActivity(this, NOTIFICATION_ID, (packageManager.getLaunchIntentForPackage(packageName) ?: Intent())
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), pendingFlags)
         val stop = PendingIntent.getService(this, NOTIFICATION_ID, Intent(this, javaClass)
             .setAction(ACTION_STOP)
@@ -281,7 +279,7 @@ class YadeaProjectionService : Service() {
                 if (owner == 0L) error("请先结束当前 CarPlay 会话")
                 if (stopping.get()) return outcome
                 wakeLock = getSystemService(PowerManager::class.java)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyperCar:YadeaProjection")
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HamzaCarLink:YadeaProjection")
                     .apply { setReferenceCounted(false); acquire() }
                 update { it.copy(link = LinkState.Negotiating("等待仪表协商尺寸和帧率…")) }
                 val connectivity = getSystemService(ConnectivityManager::class.java)
@@ -384,8 +382,8 @@ class YadeaProjectionService : Service() {
                     .put("width", sourceWidth).put("height", sourceHeight).put("fps", display.fps)
                     .put("carlife_source", source != YadeaSource.SelfDraw)
                     .put("system_carlife_source", source == YadeaSource.SystemCarLife)
-                    .put("hu_bt_address", deviceId).put("hu_bt_name", "HyperCar")
-                    .put("hu_manufacturer", "HyperCar").put("hu_model", "HyperCar HU")
+                    .put("hu_bt_address", deviceId).put("hu_bt_name", "HamzaCarLink")
+                    .put("hu_manufacturer", "HamzaCarLink").put("hu_model", "HamzaCarLink HU")
                     .put("carwith_cached_canvas", display.negotiated)
                     .put("carwith_cached_max_fps", display.fps)
                 val listener = object : RustCoreBridge.YadeaSourceListener {

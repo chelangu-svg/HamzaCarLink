@@ -40,3 +40,4 @@ hypercar/src/main/jniLibs/
 hypercar/rust-core/target/
 carplay-usb/daemon/target/
 *.ko
+.kotlin/

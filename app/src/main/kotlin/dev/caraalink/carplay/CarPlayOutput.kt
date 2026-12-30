@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
@@ -12,8 +11,10 @@ import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
 import io.github.hypercar.HyperCarRuntime
+import io.github.hypercar.carplay.CarPlayControl
+import io.github.hypercar.carplay.DiscoverabilityHost
 
-/** CarPlay 输出。协议、画面和连接页面都来自 :hypercar 模块，这里只负责按需启动它。 */
+/** CarPlay 输出。协议和画面来自 :hypercar 模块，界面在我们自己的首页和设置里。 */
 object CarPlayOutput {
     /** 协议核心只有 64 位 ARM 版本；安装包里没有它时不显示选项，免得点了闪退。 */
     val available: Boolean by lazy {
@@ -26,26 +27,51 @@ object CarPlayOutput {
         val output = AppSettings.output(app)
         val on = output.isCarPlay && available
         setComponents(app, on)
-        if (on) HyperCarRuntime.start(app, output == Output.CARPLAY_WIRED, null)
+        if (on) HyperCarRuntime.start(app, output == Output.CARPLAY_WIRED, sourceKey(AppSettings.source(app)))
+        if (on) CarPlayControl.setLogging(AppSettings.verboseLogging(app))
     }
 
-    /** 换了输出方式后调用。 */
-    fun onOutputChanged(context: Context, output: Output) {
-        if (!output.isCarPlay) setComponents(context, false)
+    /** 换了输出方式或来源后调用。 */
+    fun sync(activity: Activity) {
+        if (AppSettings.output(activity).isCarPlay && available) start(activity)
+        else {
+            HyperCarRuntime.standDown()
+            setComponents(activity, false)
+        }
     }
 
-    fun open(activity: Activity) {
-        if (!available) return
+    /** 开始连接。返回不能开始的原因，null 表示已经开始。 */
+    fun connect(activity: Activity, host: DiscoverabilityHost?): String? {
+        if (!available) return "这台手机不支持 CarPlay 输出"
+        val wired = AppSettings.output(activity) == Output.CARPLAY_WIRED
+        val source = AppSettings.source(activity)
+        unsupported(source, wired)?.let { return it }
+        start(activity)
+        if (!wired) {
+            CarPlayControl.modelProblem(activity)?.let { return it }
+            CarPlayControl.needs(activity).filter { it != CarPlayControl.Need.OVERLAY }.takeIf { it.isNotEmpty() }
+                ?.let { missing -> return "请先准备好：" + missing.joinToString("、") { it.title } }
+        }
+        CarPlayControl.connect(activity, wired, source == SourceId.TEST_PATTERN, host)
+        return null
+    }
+
+    fun unsupported(source: SourceId, wired: Boolean): String? = when {
+        wired && source != SourceId.CARWITH && source != SourceId.TEST_PATTERN -> "有线 CarPlay 目前只支持小米 CarWith 和测试画面"
+        !wired && sourceKey(source) == null -> "无线 CarPlay 不支持这个来源"
+        else -> null
+    }
+
+    private fun start(activity: Activity) {
         setComponents(activity, true)
-        HyperCarRuntime.start(activity.application, AppSettings.output(activity) == Output.CARPLAY_WIRED,
-            sourceKey(AppSettings.source(activity)))
-        activity.startActivity(Intent().setClassName(activity, "io.github.hypercar.ui.MainActivity"))
+        HyperCarRuntime.start(activity.application, AppSettings.output(activity) == Output.CARPLAY_WIRED, sourceKey(AppSettings.source(activity)))
+        CarPlayControl.setLogging(AppSettings.verboseLogging(activity))
     }
 
-    /** 我们的来源对应到 CarPlay 模块的来源；它不支持的返回 null，在它自己的页面里选。 */
+    /** 我们的来源对应到 CarPlay 核心的来源；它不支持的返回 null。 */
     internal fun sourceKey(id: SourceId): String? = when (id) {
         SourceId.CARWITH, SourceId.OPPO_CAR -> "carwith"
-        SourceId.VIVO_JOVI, SourceId.HONOR_AUTO, SourceId.SAMSUNG_CARLINK -> "system_carlife"
+        SourceId.VIVO_JOVI, SourceId.HONOR_AUTO, SourceId.SAMSUNG_CARLINK, SourceId.BAIDU_CARLIFE -> "system_carlife"
         else -> null
     }
 

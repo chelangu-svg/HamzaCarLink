@@ -30,8 +30,8 @@ OUT="${1:-/data/local/tmp/m4_diag_${TS}.txt}"
   else
     echo "(missing)"
   fi
-  echo "--- logcat -d -s HyperCarWired AndroidRuntime:E ---"
-  logcat -d -s HyperCarWired AndroidRuntime:E 2>&1 | tail -n 500
+  echo "--- logcat -d -s HamzaCarLinkWired AndroidRuntime:E ---"
+  logcat -d -s HamzaCarLinkWired AndroidRuntime:E 2>&1 | tail -n 500
   echo "--- dmesg (last 80 lines) ---"
   dmesg 2>&1 | tail -n 80
 } > "$OUT" 2>&1

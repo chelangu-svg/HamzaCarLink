@@ -884,17 +884,17 @@ pub extern "system" fn Java_io_github_hypercar_core_RustCoreBridge_nativeInitLog
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
-            .with_tag("HyperCar-Core"),
+            .with_tag("HamzaCarLink-Core"),
     );
     media_log::init();
     // 崩溃取证：默认 panic hook 写 stderr，Android 应用进程的 stderr 基本看不到。
-    // 换成打到 logcat（tag HyperCar-Core）后，App 侧用 Shizuku 跑 `logcat -s HyperCar-Core`
+    // 换成打到 logcat（tag HamzaCarLink-Core）后，App 侧用 Shizuku 跑 `logcat -s HamzaCarLink-Core`
     // 就能把「哪一行 panic 的」抓进导出日志（现场 2026-10-23 20:30 崩得无声无息）。
     // 这里只用 `log`（liblog），不碰 JNI——panic 钩子里调 JNI 有死锁风险。
     std::panic::set_hook(Box::new(|info| {
         log::error!("PANIC: {info}");
     }));
-    log::info!("HyperCar Rust 核心层已初始化（协商下沉版）");
+    log::info!("HamzaCarLink Rust 核心层已初始化（协商下沉版）");
 }
 
 #[no_mangle]

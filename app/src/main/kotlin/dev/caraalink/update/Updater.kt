@@ -45,7 +45,7 @@ object Updater {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "check failed: $e")
-                State.Failed("检查失败，请确认手机能访问 GitHub 后重试")
+                State.Failed("检查失败，请检查网络后重试")
             }
         }
     }
@@ -124,7 +124,7 @@ object Updater {
         val mine = pm.getPackageInfo(context.packageName, flags)
         return when {
             next.packageName != mine.packageName -> "下载到的不是 HamzaCarLink，已删除"
-            !sameSigner(signers(mine), signers(next)) -> "安装包签名与当前应用不一致，已删除。请到发布页手动下载"
+            !sameSigner(signers(mine), signers(next)) -> "安装包签名与当前应用不一致，已删除"
             next.longVersionCode <= mine.longVersionCode -> "下载到的版本并不比现在的新，已删除"
             else -> null
         }

@@ -102,7 +102,7 @@ object SettingsStore {
         for (name in listOf(
             "io.github.hypercar.autowake.CarBluetoothReceiver",
             "io.github.hypercar.carui.MusicNotificationListener",
-            "io.github.hypercar.autowake.HyperCarService",
+            "io.github.hypercar.autowake.HamzaCarLinkService",
         )) {
             context.packageManager.setComponentEnabledSetting(
                 android.content.ComponentName(context.packageName, name),
@@ -176,9 +176,9 @@ object SettingsStore {
         get() = p().getBoolean("screen_resource_lifecycle", false)
         set(v) = p().edit().putBoolean("screen_resource_lifecycle", v).apply()
 
-    /** 选中的车机档案 id（见 `headunit/HeadUnitProfile.kt`）；默认宝马 iD8.5。 */
+    /** 选中的车机档案 id（见 `headunit/HeadUnitProfile.kt`）；默认通用。 */
     var headUnitProfileId: String
-        get() = p().getString(KEY_HEAD_UNIT, "bmw_id85") ?: "bmw_id85"
+        get() = p().getString(KEY_HEAD_UNIT, "generic") ?: "generic"
         set(v) = p().edit().putString(KEY_HEAD_UNIT, v).apply()
 
     var hcp3Trial: Hcp3Trial
@@ -446,6 +446,10 @@ object SettingsStore {
         get() = p().getInt(KEY_FPS, VideoEncodingPlan.DEFAULT_FPS)
         set(v) = p().edit().putInt(KEY_FPS, v.coerceIn(20, 60)).apply()
 
+    var wiredAudio: Boolean
+        get() = p().getBoolean("wired_audio", true)
+        set(v) = p().edit().putBoolean("wired_audio", v).apply()
+
     internal var projectionTarget: ProjectionTarget
         get() {
             val key = p().getString("projection_target", null)
@@ -688,7 +692,7 @@ object SettingsStore {
                 io.github.hypercar.session.CarLifeSourcePolicy.huIdentity(receiverBluetoothMac,targetCarMac,targetCarName,pairedCars)?.let { hu ->
                     append("\"hu_bt_address\":").append(org.json.JSONObject.quote(hu.address)).append(",")
                     append("\"hu_bt_name\":").append(org.json.JSONObject.quote(hu.name)).append(",")
-                    append("\"hu_manufacturer\":\"HyperCar\",\"hu_model\":\"HyperCar HU\",")
+                    append("\"hu_manufacturer\":\"HamzaCarLink\",\"hu_model\":\"HamzaCarLink HU\",")
                 }
             }
             append("\"mbux_screen_bootstrap\":").append(profile.mbuxScreenBootstrap).append(",")

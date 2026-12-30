@@ -1,5 +1,14 @@
 # 更新记录
 
+## [1.4.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.1)
+
+- CarPlay 不再跳到另一个界面：连接、断开和状态都在首页，和其他车机一样操作
+- 缺权限、没开蓝牙时，首页会列出还差什么，点一下就能去打开
+- 车型放进二级页面，设置里只留用得上的几项；去掉 CarPlay 的日志页，默认不记日志
+- 所有车联来源合并成一份列表，当前输出用不了的会变灰并说明原因
+- 名称统一为 HamzaCarLink
+- “关于”页更简洁
+
 ## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
 
 - 新增 Android Auto 车机输出（实验，有线）：插上支持 Android Auto 的车机会自动识别；声音经数据线送到车机。很多原厂车机只认谷歌证书，可能拒绝连接；有证书的可以在“设置”里导入

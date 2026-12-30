@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object CarUiCaster {
 
-    private const val TAG = "HyperCar-CarUI"
+    private const val TAG = "HamzaCarLink-CarUI"
     private var width = 1920
     private var height = 720
     @Volatile var plan = io.github.hypercar.settings.VideoEncodingPlan.fit(2560, 744)

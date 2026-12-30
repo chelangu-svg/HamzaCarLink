@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
  *    `am stack list`, `am task resize`, `dumpsys window`, etc.
  */
 object WiredRootShell {
-    private const val TAG = "HyperCarWiredShell"
+    private const val TAG = "HamzaCarLinkWiredShell"
     const val AUTHORITY = "io.github.hamzacarlink.app.wired.shell"
     const val METHOD_ATTACH = "attach"
     const val EXTRA_SPIKE_SHELL = "spikeShell"

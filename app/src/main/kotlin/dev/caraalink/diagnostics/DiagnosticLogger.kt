@@ -1,5 +1,6 @@
 package dev.caraalink.diagnostics
 
+import io.github.hypercar.carplay.CarPlayControl
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,8 +68,9 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
         dir.listFiles()?.forEach { it.delete() }
         val zip = File(dir, "HamzaCarLink-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
         ZipOutputStream(zip.outputStream()).use { out ->
-            logDir(context).listFiles()?.sortedBy { it.name }?.forEach { f ->
-                out.putNextEntry(ZipEntry(f.name))
+            val carPlay = CarPlayControl.logFile(context).takeIf { it.isFile }
+            (logDir(context).listFiles().orEmpty().sortedBy { it.name } + listOfNotNull(carPlay)).forEach { f ->
+                out.putNextEntry(ZipEntry(if (f == carPlay) "carplay.log" else f.name))
                 f.inputStream().use { it.copyTo(out) }
                 out.closeEntry()
             }
@@ -154,6 +156,8 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
                     out = null
                     currentFileRef = null
                     logDir(context).listFiles()?.forEach { it.delete() }
+                    // 核心可能正开着这个文件，清空内容即可。
+                    CarPlayControl.logFile(context).takeIf { it.isFile }?.writeText("")
                 }.get(2, TimeUnit.SECONDS)
             }
         }

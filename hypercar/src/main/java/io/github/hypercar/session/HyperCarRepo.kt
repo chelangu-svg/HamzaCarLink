@@ -880,7 +880,7 @@ object HyperCarRepo {
             scope.launch {
                 for (signal in mediaSummaryWrites) {
                     runCatching { summaries.save(connectionDiagnostics.mediaSummaries()) }
-                        .onFailure { android.util.Log.w("HyperCar", "Media summary write failed", it) }
+                        .onFailure { android.util.Log.w("HamzaCarLink", "Media summary write failed", it) }
                 }
             }
             // 恢复日志记录开关（诊断页切换过则沿用）
@@ -893,7 +893,7 @@ object HyperCarRepo {
             // 带回环形缓冲（放在启动标记之前，顺序才读得懂），崩溃前现场仍可导出。
             restoreDiskLogTail()
             installCrashHandler()
-            appendDiskLog("===== HyperCar 启动 =====")
+            appendDiskLog("===== HamzaCarLink 启动 =====")
             // 环境自述：设备/系统/SDK/App 版本一次写进日志（导出时也会再写一份到文件头）。
             // 排查第一件事就是「哪台机、什么系统、哪个版本」，缺了它只能靠猜。
             log("ENV: ${DeviceInfo.fullSummary(app)}")
@@ -6141,7 +6141,7 @@ object HyperCarRepo {
             }
             val cachedHandoffAdvertiser = ctrlAdvertiser.takeIf { (afterCachedJoin || pairedManualBmw) && !replacingCredentials }
             push(link = LinkState.Negotiating("连接车机局域网，首次请确认系统提示"))
-            log("WIFI: 加入热点 $ssid，方式=HyperCar 专用局域网（最多60s）；其它 App 保留系统互联网")
+            log("WIFI: 加入热点 $ssid，方式=HamzaCarLink 专用局域网（最多60s）；其它 App 保留系统互联网")
             if (preferSuccessfulAp) joinDeadline = SystemClock.uptimeMillis() + WifiJoiner.SPECIFIER_WAIT_MS
             when (val result = joiner.joinCarHotspotSilently(ssid, psk,
                 deadlineMillis = joinDeadline,
@@ -9109,7 +9109,7 @@ object HyperCarRepo {
             }
         }
         if (overBudget) return
-        android.util.Log.i("HyperCar", line)
+        android.util.Log.i("HamzaCarLink", line)
         if (!logRecording) return // 记录开关关闭：丢弃（logcat 仍写，adb 可查）
         val stamp = logTimeFormat.get()?.format(java.util.Date(eventWallMs ?: System.currentTimeMillis())) ?: ""
         appendDiskLog("$stamp  $line")
@@ -9211,7 +9211,7 @@ object HyperCarRepo {
         if (!ShizukuTools.isReady) return
         val dump = runCatching {
             ShizukuTools.exec(
-                "logcat -d -s HyperCar-Core:V -t 600; " +
+                "logcat -d -s HamzaCarLink-Core:V -t 600; " +
                     "logcat -b crash -d -t 150; " +
                     "logcat -d -t 5000 -s DEBUG:V libc:V",
                 8_000,
@@ -9330,7 +9330,7 @@ object HyperCarRepo {
         previousMedia: List<String> = emptyList(),
         certificates: List<MfiCertificateExports.Sample> = emptyList(),
     ): String = buildString {
-        appendLine("# HyperCar 调试日志  导出于 $stamp")
+        appendLine("# HamzaCarLink 调试日志  导出于 $stamp")
         appendLine("# 应用 $appVersion")
         appendLine("# 设备 $systemSummary")
         appendLine("# 说明：以下时间戳为本机时间；保留的落盘日志（含上一份轮转，读取失败时回退当前日志）共 ${logs.size} 行")
@@ -9350,7 +9350,7 @@ object HyperCarRepo {
         val ctx = requireNotNull(appCtx) { "Repo 未初始化" }
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
-        val name = "hypercar-log-$stamp.txt"
+        val name = "HamzaCarLink-log-$stamp.txt"
         val text = formatExportLogText(
             stamp = stamp,
             appVersion = DeviceInfo.appVersion(ctx),
@@ -9366,7 +9366,7 @@ object HyperCarRepo {
                 put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
                 put(
                     android.provider.MediaStore.Downloads.RELATIVE_PATH,
-                    android.os.Environment.DIRECTORY_DOWNLOADS + "/HyperCar",
+                    android.os.Environment.DIRECTORY_DOWNLOADS + "/HamzaCarLink",
                 )
                 put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
             }
@@ -9379,14 +9379,14 @@ object HyperCarRepo {
             values.clear()
             values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            "/storage/emulated/0/Download/HyperCar/$name"
+            "/storage/emulated/0/Download/HamzaCarLink/$name"
         } else {
             // Android 9 及以下：需存储权限路径（manifest 未声明时此分支仅在旧设备出现）
             val dir = java.io.File(
                 android.os.Environment.getExternalStoragePublicDirectory(
                     android.os.Environment.DIRECTORY_DOWNLOADS,
                 ),
-                "HyperCar",
+                "HamzaCarLink",
             )
             dir.mkdirs()
             val file = java.io.File(dir, name)
@@ -9717,7 +9717,7 @@ object HyperCarRepo {
     private fun waitForSystemCarLife(ctx: Context, attempt: Long): String {
         if (!carWithEntries.current(attempt) || !sessionLive.get() || connectionAttemptId != attempt) return "已跳过过期车联守候"
         val detected=StartupRequirements.systemCarLifePackage(ctx) != null
-        val message="请在手机车联中打开 CarLife+ 的无线连接并开始连接，保持页面等待，HyperCar 会自动接入。"
+        val message="请在手机车联中打开 CarLife+ 的无线连接并开始连接，保持页面等待，HamzaCarLink 会自动接入。"
         log("SYSTEM-CARLIFE: attempt=$attempt package_detected=$detected $message")
         return message
     }

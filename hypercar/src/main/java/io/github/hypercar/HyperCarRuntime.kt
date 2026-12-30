@@ -10,6 +10,7 @@ import io.github.hypercar.yadea.YadeaProjectionService
 import io.github.hypercar.carui.CarUiSettings
 import io.github.hypercar.core.RustCoreBridge
 import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.settings.ProjectionTarget
 import io.github.hypercar.settings.SettingsStore
 
 /**
@@ -26,10 +27,13 @@ object HyperCarRuntime {
     @Synchronized
     fun start(application: Application, wired: Boolean, source: String?) {
         this.wired = wired
+        // 有线模式不走蓝牙和 Wi-Fi；把无线的投屏目标移开，它就不会在后台等车。
+        val target = if (wired) ProjectionTarget.Browser else ProjectionTarget.CarPlay
         if (app == null) {
             app = application
             SettingsStore.init(application)
-            if (!SettingsStore.carSourceSelected) SettingsStore.carSource = source ?: "carwith"
+            SettingsStore.carSource = source ?: SettingsStore.carSource.takeIf { SettingsStore.carSourceSelected && it != "car_ui" } ?: "carwith"
+            SettingsStore.projectionTarget = target
             onCreate(application)
             application.registerComponentCallbacks(object : android.content.ComponentCallbacks {
                 override fun onConfigurationChanged(newConfig: Configuration) {
@@ -38,9 +42,15 @@ object HyperCarRuntime {
                 }
                 @Deprecated("Deprecated in Java") override fun onLowMemory() = Unit
             })
-        } else if (source != null && !HyperCarRepo.hasCurrentSession) SettingsStore.carSource = source
-        // 只有有线 CarPlay 才需要 Root，不在无线模式下弹授权。
-        if (wired) io.github.hypercar.wired.WiredRootShell.ensureStarted(application)
+        } else if (!HyperCarRepo.hasCurrentSession) {
+            if (source != null) SettingsStore.carSource = source
+            HyperCarRepo.setProjectionTarget(application, target)
+        }
+    }
+
+    /** 用户换成了别的输出方式：停掉后台等车。 */
+    fun standDown() {
+        app?.let { HyperCarRepo.setProjectionTarget(it, ProjectionTarget.Browser) }
     }
 
     val started get() = app != null

@@ -1118,7 +1118,7 @@ class SpikeShellService @JvmOverloads constructor(context: Context? = null) : IS
     }
 
     private companion object {
-        private const val TAG = "HyperCar-SpikeShell"
+        private const val TAG = "HamzaCarLink-SpikeShell"
         private const val IDLE_TIMEOUT_MS = 3 * 60_000L
         private val lock = Any()
         private var display: VirtualDisplay? = null

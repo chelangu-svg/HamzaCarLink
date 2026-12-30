@@ -34,6 +34,7 @@ import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
+import io.github.hypercar.carplay.CarPlayControl
 import dev.caraalink.ui.theme.BridgeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -135,6 +136,30 @@ class ScreensTest {
     fun homeDark() {
         show(0) { HomeScreen(model(HomeUi("已连接", "小米 CarWith 画面传输中", 4, true)), HomeActions()) }
         shot("home-dark")
+    }
+
+    private fun carPlay(ui: HomeUi, output: Output, info: CarPlayInfo) = model(ui, output).copy(carPlayInfo = info)
+
+    @Test
+    fun carPlayHomeListsOnlyWhatIsMissing() {
+        var asked: CarPlayControl.Need? = null
+        val info = CarPlayInfo(listOf(CarPlayControl.Need.PERMISSIONS, CarPlayControl.Need.BLUETOOTH), model = "通用车型")
+        show(0) { HomeScreen(carPlay(HomeUi("未连接", "点“开始连接”，再到车机上打开 CarPlay", 0, false), Output.CARPLAY_WIRELESS, info), HomeActions(onNeed = { asked = it })) }
+        shot("carplay-wireless")
+        rule.onNodeWithText("开始连接").assertIsDisplayed()
+        rule.onNodeWithText("手机蓝牙").performScrollTo().performClick()
+        assertEquals(CarPlayControl.Need.BLUETOOTH, asked)
+        rule.onNodeWithText("手机 Wi-Fi").assertDoesNotExist()
+    }
+
+    @Test
+    fun carPlayWiredUsesTheSameHome() {
+        var stopped = 0
+        show(0) { HomeScreen(carPlay(HomeUi("已连接", "拔线前请先点“断开连接”", 4, true), Output.CARPLAY_WIRED, CarPlayInfo()), HomeActions(onStop = { stopped++ })) }
+        shot("carplay-wired")
+        rule.onNodeWithText("断开连接").performClick()
+        assertEquals(1, stopped)
+        rule.onNodeWithText("车型").assertDoesNotExist()
     }
 
     private val names = listOf("甲页", "乙页", "丙页")

@@ -319,12 +319,12 @@ class HyperCarService : Service() {
     private fun acquireLocks() {
         if (wakeLock?.isHeld == true && wifiLock?.isHeld == true) return
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyperCar:session").apply {
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HamzaCarLink:session").apply {
             setReferenceCounted(false)
             acquire()
         }
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "HyperCar:wifi").apply {
+        wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "HamzaCarLink:wifi").apply {
             setReferenceCounted(false)
             acquire()
         }
@@ -363,8 +363,7 @@ class HyperCarService : Service() {
         // **点通知回 App 首页**（2026-10-31）：之前这条例行通知点了没反应。
         // 用 MainActivity 的 launcher intent，FLAG_ACTIVITY_SINGLE_TOP+RESET_TASK_IF_NEEDED
         // 保证不叠任务栈、回到已存在的实例（不会重建界面丢状态）。
-        val open = Intent(this, io.github.hypercar.ui.MainActivity::class.java).apply {
-            if (aclDiscovery) action = io.github.hypercar.ui.MainActivity.ACTION_SHOW_PROJECTION
+        val open = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -426,7 +425,7 @@ class HyperCarService : Service() {
     }
 
     companion object {
-        private const val TAG = "HyperCarService"
+        private const val TAG = "HamzaCarLinkService"
         private const val NOTIFICATION_ID = 1
 
         /** 上车：车机 ACL 连上时（经 AutoStart.handler）拉起本服务。 */
