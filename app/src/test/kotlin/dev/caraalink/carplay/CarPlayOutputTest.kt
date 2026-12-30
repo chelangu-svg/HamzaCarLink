@@ -39,6 +39,7 @@ class CarPlayOutputTest {
     @Test fun `sources an output cannot use are explained`() {
         assertNull(CarPlayOutput.unsupported(SourceId.CARWITH, wired = true))
         assertNull(CarPlayOutput.unsupported(SourceId.TEST_PATTERN, wired = true))
+        assertNull(CarPlayOutput.unsupported(SourceId.OPPO_CAR, wired = true))
         assertNull(CarPlayOutput.unsupported(SourceId.VIVO_JOVI, wired = false))
         org.junit.Assert.assertNotNull(CarPlayOutput.unsupported(SourceId.VIVO_JOVI, wired = true))
         org.junit.Assert.assertNotNull(CarPlayOutput.unsupported(SourceId.TEST_PATTERN, wired = false))

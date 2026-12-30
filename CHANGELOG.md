@@ -1,5 +1,10 @@
 # 更新记录
 
+## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
+
+- 来源列表固定显示 OPPO Car+（OPPO、一加、真我手机自带），手机上没有时会说明原因
+- 有线 CarPlay 可以用 OPPO Car+ 作为来源
+
 ## [1.4.5](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.5)
 
 - 有线 CarPlay：USB、车机认证和投屏三个环节报同一个手机身份，之前各报各的，车机可能认不出是同一台手机

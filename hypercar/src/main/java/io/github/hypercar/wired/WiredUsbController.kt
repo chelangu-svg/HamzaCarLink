@@ -19,6 +19,8 @@ import io.github.hypercar.iap2.CarPlayEndpoint
 import io.github.hypercar.iap2.Iap2SenderSession
 import io.github.hypercar.iap2.UsbIap2LinkChannel
 import io.github.hypercar.net.PhoneIdentitySnapshot
+import io.github.hypercar.session.CarLifeSourcePolicy
+import io.github.hypercar.session.CarWithSourceProvider
 import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
@@ -52,7 +54,8 @@ object WiredUsbController {
     private const val VIDEO_FPS = 60
     private const val VIDEO_BITRATE = 8_000_000
     private const val UI_DPI = 160
-    private const val CARWITH_COMPONENT = "com.miui.carlink/.castfwk.usb.CarlifeAdbActivity"
+    /** 这次连接用哪家手机的车联画面，开始连接时定下来，中途不变。 */
+    @Volatile private var phoneCarLink = CarWithSourceProvider.Xiaomi
 
     private val carWithOwnerSeq = java.util.concurrent.atomic.AtomicLong(10_000L)
     @Volatile private var activeCarWithOwnerId: Long = 0L
@@ -374,7 +377,7 @@ object WiredUsbController {
         Log.i(TAG, line)
         // CORE 明细里也会出现这些词，只看会话自己的日志。
         val stage = when {
-            line.contains("UI mode started") || line.contains("CarWith launched") || line.contains("test card") -> Stage.STREAMING
+            line.contains("UI mode started") || line.contains("launched via") || line.contains("test card") -> Stage.STREAMING
             line.contains("CORE state=connected") -> Stage.CONNECTED
             line.startsWith("CORE") -> null
             line.contains("iap2Ready=true") || line.contains("MFi") -> Stage.HANDSHAKE
@@ -386,7 +389,7 @@ object WiredUsbController {
             line.startsWith("aborted before iAP2") -> "USB 连接中断，请重新插线后再试"
             line.startsWith("gave up: car network") -> "车机认可了手机，但没有找到它的投屏网络。请导出日志"
             line.startsWith("gave up: car refused") -> "找到了车机，但它没有接受投屏。请导出日志"
-            line.startsWith("CarWith launch failed") -> "打不开小米 CarWith，请先确认它在手机上能正常使用"
+            line.contains(" launch failed: ") -> "打不开手机的 ${phoneCarLink.label}，请先确认它在手机上能正常使用"
             else -> null
         }
         _state.update {
@@ -406,8 +409,10 @@ object WiredUsbController {
         mode: String = "ui",
         audio: Boolean = true,
         tone: Boolean = false,
+        provider: CarWithSourceProvider = CarWithSourceProvider.Xiaomi,
     ) {
         if (_state.value.busy) return
+        phoneCarLink = provider
         val appCtx = context.applicationContext
         _state.value = _state.value.copy(
             busy = true,
@@ -777,7 +782,7 @@ object WiredUsbController {
                     put("carlife_source", true)
                     put("carwith_source_owner", carWithOwnerId)
                     put("carwith_cached_canvas", false)
-                    put("carlife_receiver_theme", true)
+                    put("carlife_receiver_theme", CarLifeSourcePolicy.receiverTheme("carwith", phoneCarLink))
                     put("carwith_recover_missing_first_frame", false)
                     put("carwith_navigation_enabled", false)
                 }
@@ -909,26 +914,27 @@ object WiredUsbController {
         if (!running.get() || carWithLaunched) return
         carWithLaunched = true
         val appCtx = context.applicationContext
+        val provider = phoneCarLink
         Thread({
             try {
                 // 应用不在前台时系统会拦下普通启动；有线模式本来就有 Root，用它来打开。
                 val opened = runCatching {
-                    val p = ProcessBuilder("su", "-c", "am start -n $CARWITH_COMPONENT").redirectErrorStream(true).start()
+                    val p = ProcessBuilder("su", "-c", "am start -n ${provider.component}").redirectErrorStream(true).start()
                     p.waitFor(8L, TimeUnit.SECONDS) && p.exitValue() == 0 &&
                         !p.inputStream.bufferedReader().readText().contains("Error")
                 }.getOrDefault(false)
                 if (opened) {
-                    log("CarWith launched via root shell")
+                    log("${provider.label} launched via root shell")
                 } else {
                     val intent = android.content.Intent()
-                        .setComponent(android.content.ComponentName("com.miui.carlink", "com.miui.carlink.castfwk.usb.CarlifeAdbActivity"))
+                        .setComponent(android.content.ComponentName(provider.packageName, provider.activityName))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     appCtx.startActivity(intent)
-                    log("CarWith launched via startActivity fallback")
+                    log("${provider.label} launched via startActivity fallback")
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "CarWith launch failed: ${t.message}", t)
-                log("CarWith launch failed: ${t.message}")
+                log("${provider.label} launch failed: ${t.message}")
             }
         }, "wired-carwith-launch").apply {
             isDaemon = true

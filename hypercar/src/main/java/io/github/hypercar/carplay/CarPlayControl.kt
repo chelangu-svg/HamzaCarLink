@@ -16,6 +16,7 @@ import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.headunit.displayText
 import io.github.hypercar.headunit.profileLanguage
 import io.github.hypercar.perm.AppPermissions
+import io.github.hypercar.session.CarWithSourceProvider
 import io.github.hypercar.session.HyperCarRepo
 import io.github.hypercar.session.StartupReadiness
 import io.github.hypercar.session.StartupRequirements
@@ -127,12 +128,13 @@ object CarPlayControl {
 
     // ---- 连接
 
-    fun connect(activity: Activity, wired: Boolean, test: Boolean, host: DiscoverabilityHost?) {
+    fun connect(activity: Activity, wired: Boolean, test: Boolean, host: DiscoverabilityHost?, oppo: Boolean = false) {
         if (wired) {
             val audio = SettingsStore.wiredAudio
             // 有声音时启动脚本会带起 Root 助手；静音时要自己启动，触摸和打开 CarWith 都靠它。
             if (!audio) WiredRootShell.ensureStarted(activity.application)
-            WiredUsbController.startFromUi(activity, mode = if (test) "test" else "carwith", audio = audio && !test)
+            WiredUsbController.startFromUi(activity, mode = if (test) "test" else "carwith", audio = audio && !test,
+                provider = if (oppo) CarWithSourceProvider.Oppo else CarWithSourceProvider.Xiaomi)
         } else HyperCarRepo.connect(activity.applicationContext, host?.prompt)
     }
 

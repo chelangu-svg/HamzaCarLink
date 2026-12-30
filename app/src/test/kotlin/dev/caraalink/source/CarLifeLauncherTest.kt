@@ -34,6 +34,14 @@ class CarLifeLauncherTest {
         assertTrue(listOf(SourceId.VIVO_JOVI, SourceId.HONOR_AUTO, SourceId.SAMSUNG_CARLINK, SourceId.BAIDU_CARLIFE).none { it in ids })
     }
 
+    @Test fun `oppo is always listed and becomes selectable when the phone has it`() {
+        fun entry() = SourceCatalog.list(context).first { it.id == SourceId.OPPO_CAR }
+        assertTrue(!entry().ready && "OPPO" in entry().note)
+        install("com.oplus.ocar", "com.oplus.ocar.CarlifeActivity")
+        assertTrue(entry().ready)
+        assertEquals("com.oplus.ocar.CarlifeActivity", CarLifeLauncher.intent(context, CarLifeApp.OPPO)!!.component!!.className)
+    }
+
     @Test fun `vivo is opened through the first route the phone has`() {
         install("com.vivo.carlauncher", "com.vivo.Guide", "vivo.carlauncher.intent.action.WIRELESS_CONNECT_GUIDE")
         assertEquals(CarLifeLauncher.Availability.READY, CarLifeLauncher.check(context, CarLifeApp.VIVO))

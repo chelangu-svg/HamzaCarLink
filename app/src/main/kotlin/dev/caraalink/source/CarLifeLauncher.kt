@@ -60,7 +60,7 @@ object CarLifeLauncher {
                 app.guided -> "实验功能，每次要在手机上点一下“开始连接”"
                 else -> "手机自带，投屏时手机可以照常用"
             }
-            MISSING -> "这台手机没有安装 ${app.label}"
+            MISSING -> if (app == CarLifeApp.OPPO) "OPPO、一加、真我手机自带，这台手机没有" else "这台手机没有安装 ${app.label}"
             DISABLED -> "${app.label} 已被停用，请在系统设置里启用"
             NO_ENTRY -> "当前 ${app.label} 版本没有可用的本机接入口"
         }

@@ -56,12 +56,12 @@ object CarPlayOutput {
         }
         // 同一根线上正在跑的亿连或 Android Auto 先停掉。
         if (wired) activity.stopService(Intent(activity, UsbLinkForegroundService::class.java))
-        CarPlayControl.connect(activity, wired, source == SourceId.TEST_PATTERN, host)
+        CarPlayControl.connect(activity, wired, source == SourceId.TEST_PATTERN, host, oppo = source == SourceId.OPPO_CAR)
         return null
     }
 
     fun unsupported(source: SourceId, wired: Boolean): String? = when {
-        wired && source != SourceId.CARWITH && source != SourceId.TEST_PATTERN -> "有线 CarPlay 目前只支持小米 CarWith 和测试画面"
+        wired && source !in WIRED_SOURCES -> "有线 CarPlay 目前只支持小米 CarWith、OPPO Car+ 和测试画面"
         !wired && sourceKey(source) == null -> "无线 CarPlay 不支持这个来源"
         else -> null
     }
@@ -86,6 +86,8 @@ object CarPlayOutput {
                 PackageManager.DONT_KILL_APP)
         }
     }
+
+    private val WIRED_SOURCES = setOf(SourceId.CARWITH, SourceId.OPPO_CAR, SourceId.TEST_PATTERN)
 
     private val COMPONENTS = listOf("autowake.CarBluetoothReceiver", "autowake.CarCompanionService", "iap2.Iap2InCallService",
         "carui.MusicNotificationListener", "wired.WiredUsbReceiver")
