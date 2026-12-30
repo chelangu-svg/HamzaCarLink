@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,23 +16,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,19 +41,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val CardShape = RoundedCornerShape(24.dp)
+/** 设置行前面的彩色小图标。 */
+class RowIcon(@DrawableRes val res: Int, val color: Color)
+
+object Tile {
+    val Blue = Color(0xFF2F7CF6)
+    val Navy = Color(0xFF1B4DB8)
+    val Indigo = Color(0xFF5E5CE6)
+    val Teal = Color(0xFF14A3B8)
+    val Green = Color(0xFF2FB45A)
+    val Orange = Color(0xFFF08A24)
+    val Red = Color(0xFFE5484D)
+    val Purple = Color(0xFF9A55E0)
+    val Grey = Color(0xFF76849E)
+}
+
+@Composable
+private fun IconTile(icon: RowIcon) = Box(
+    Modifier.size(32.dp).background(Brush.verticalGradient(listOf(lerp(icon.color, Color.White, 0.18f), icon.color)), RoundedCornerShape(9.dp)),
+    contentAlignment = Alignment.Center,
+) { Icon(painterResource(icon.res), null, Modifier.size(20.dp), tint = Color.White) }
 
 /** 一页：大标题、可选副标题和返回入口，内容可滚动，底部给导航栏留位置。 */
 @Composable
 fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, bottom: Int = 110, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val backdrop = LocalBackdrop.current
+    SideEffect { backdrop?.scroll = scroll }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -74,16 +101,20 @@ fun Section(title: String? = null, content: @Composable ColumnScope.() -> Unit) 
         if (title != null) {
             Text(title, Modifier.padding(start = 6.dp, bottom = 8.dp, top = 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).padding(vertical = 6.dp), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).glass(26.dp).padding(vertical = 6.dp), content = content)
     }
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+fun RowDivider(icons: Boolean = false) = HorizontalDivider(Modifier.padding(start = if (icons) 62.dp else 18.dp, end = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun RowScaffold(title: String, note: String?, modifier: Modifier, trailing: @Composable () -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun RowScaffold(title: String, note: String?, icon: RowIcon?, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (icon != null) 16.dp else 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            IconTile(icon)
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
             if (note != null) Text(note, Modifier.padding(top = 2.dp), fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -94,27 +125,27 @@ private fun RowScaffold(title: String, note: String?, modifier: Modifier, traili
 }
 
 @Composable
-fun ValueRow(title: String, value: String, note: String? = null, onClick: (() -> Unit)? = null) =
-    RowScaffold(title, note, if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier) {
+fun ValueRow(title: String, value: String, note: String? = null, icon: RowIcon? = null, onClick: (() -> Unit)? = null) =
+    RowScaffold(title, note, icon, if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier) {
         Text(if (onClick != null) "$value ›" else value, fontSize = 15.sp,
             color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
 @Composable
-fun SwitchRow(title: String, note: String? = null, initial: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, note: String? = null, initial: Boolean, icon: RowIcon? = null, onChange: (Boolean) -> Unit) {
     var on by remember(initial) { mutableStateOf(initial) }
     val set = { v: Boolean -> on = v; onChange(v) }
-    RowScaffold(title, note, Modifier.clickable(role = Role.Switch) { set(!on) }) { Switch(checked = on, onCheckedChange = set) }
+    RowScaffold(title, note, icon, Modifier.clickable(role = Role.Switch) { set(!on) }) { Switch(checked = on, onCheckedChange = set) }
 }
 
 class Choice<T>(val value: T, val label: String, val note: String? = null, val enabled: Boolean = true)
 
 /** 点一下弹出单选框的设置行。 */
 @Composable
-fun <T> ChoiceRow(title: String, note: String? = null, choices: List<Choice<T>>, initial: T, onPick: (T) -> Unit) {
+fun <T> ChoiceRow(title: String, note: String? = null, choices: List<Choice<T>>, initial: T, icon: RowIcon? = null, onPick: (T) -> Unit) {
     var value by remember(initial) { mutableStateOf(initial) }
     var open by remember { mutableStateOf(false) }
-    ValueRow(title, choices.firstOrNull { it.value == value }?.label ?: "—", note) { open = true }
+    ValueRow(title, choices.firstOrNull { it.value == value }?.label ?: "—", note, icon) { open = true }
     if (!open) return
     AlertDialog(
         onDismissRequest = { open = false },
@@ -141,53 +172,32 @@ fun <T> ChoiceRow(title: String, note: String? = null, choices: List<Choice<T>>,
     )
 }
 
+/** 胶囊按钮；[quiet] 是通透玻璃，否则是深蓝玻璃。 */
 @Composable
-fun BigButton(label: String, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) = Button(
-    onClick = onClick,
-    enabled = enabled,
-    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-    shape = RoundedCornerShape(18.dp),
-    colors = if (quiet) ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface) else ButtonDefaults.buttonColors(),
-) { Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+fun BigButton(label: String, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(CircleShape)
+            .then(if (quiet) Modifier.glass(27.dp) else Modifier.glass(27.dp, colors.primary.copy(alpha = if (enabled) 0.94f else 0.4f)))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (quiet) colors.onSurface else colors.onPrimary) }
+}
 
 /** 左右切换的分段选择。 */
 @Composable
 fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp)) {
+    Row(Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), CircleShape).padding(3.dp)) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.clip(RoundedCornerShape(11.dp))
-                    .background(if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant)
+                Modifier.clip(CircleShape).then(if (on) Modifier.glass(20.dp) else Modifier)
                     .selectable(selected = on, role = Role.Tab) { onPick(i) }
                     .heightIn(min = 40.dp).padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/** 悬浮在底部的胶囊导航。 */
-@Composable
-fun BottomNav(labels: List<String>, selected: Int, modifier: Modifier, onPick: (Int) -> Unit) {
-    Surface(modifier.navigationBarsPadding().padding(bottom = 16.dp), shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surface, shadowElevation = 10.dp) {
-        Row(Modifier.padding(6.dp)) {
-            labels.forEachIndexed { i, label ->
-                val on = i == selected
-                Box(
-                    Modifier.clip(RoundedCornerShape(26.dp))
-                        .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                        .selectable(selected = on, role = Role.Tab) { onPick(i) }
-                        .heightIn(min = 48.dp).padding(horizontal = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
         }
     }

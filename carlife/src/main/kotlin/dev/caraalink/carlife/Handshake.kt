@@ -148,6 +148,8 @@ class Handshake(
                 log("video init done: ${w}x$h@${source!!.fps}")
             }
             Msg.FOREGROUND, Msg.SCREEN_ON -> if (matched) out += Frame(Msg.HU_GO_TO_FOREGROUND, Wire.EMPTY)
+            // 只在开始加密之前应答，与 HyperCar 一致；之后的上报只表示播放状态变化。
+            Msg.MODULE_STATUS -> if (matched && cipher == null) modulesToOpen(body)?.let { out += Frame(Msg.MODULE_CONTROL, it) }
             Msg.MD_EXIT -> fail("手机车联主动退出")
         }
         if (!featuresSent && proofOk && featuresRequested) {
@@ -167,9 +169,25 @@ class Handshake(
         return out
     }
 
+    /**
+     * 请手机打开它报上来的模块，否则导航等声音可能没有数据。
+     * 音乐（3）关着表示已暂停，语音（4）和麦克风（6）关着表示没在用，都不能替用户打开。
+     */
+    private fun modulesToOpen(body: ByteArray): ByteArray? {
+        val modules = ProtoReader.parse(body).messages(2).mapNotNull { m -> (m.int(1) ?: return@mapNotNull null) to (m.int(2) ?: 0) }
+        log("modules " + modules.joinToString(" ") { (id, on) -> "$id=$on" })
+        val open = modules.filter { (id, on) -> id in 1..9 && (on != 0 || id !in KEEP_CLOSED) }.map { it.first }.distinct()
+        if (open.isEmpty()) return null
+        return ProtoWriter().varint(1, open.size).also { w ->
+            open.forEach { w.bytes(2, ProtoWriter().varint(1, it).varint(2, 1).build()) }
+        }.build()
+    }
+
     private fun fail(message: String): Nothing = throw HandshakeException(message)
 
     companion object {
+        private val KEEP_CLOSED = setOf(3, 4, 6)
+
         fun md5(s: String) = MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }

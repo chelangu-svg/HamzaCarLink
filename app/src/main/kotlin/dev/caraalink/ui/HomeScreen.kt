@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.caraalink.R
 import dev.caraalink.source.SourceId
 
 /** 首页需要的全部数据，界面本身不读系统状态，便于截图测试。 */
@@ -60,7 +61,7 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(HomeUi.STEPS) { i ->
-                    Box(Modifier.weight(1f).height(5.dp).background(if (i < m.ui.step) colors.primary else colors.surfaceVariant, CircleShape))
+                    Box(Modifier.weight(1f).height(5.dp).background(if (i < m.ui.step) colors.primary else colors.onSurface.copy(alpha = 0.1f), CircleShape))
                 }
             }
             if (m.notice != null) Text(m.notice, fontSize = 13.sp, lineHeight = 19.sp, color = colors.error)
@@ -70,29 +71,28 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
         }
     }
     Section {
-        ValueRow("分辨率", m.resolution)
-        RowDivider()
-        ValueRow("帧率", m.fps)
+        ValueRow("分辨率", m.resolution, icon = RowIcon(R.drawable.ic_live_tv, Tile.Blue))
+        RowDivider(true)
+        ValueRow("帧率", m.fps, icon = RowIcon(R.drawable.ic_timer, Tile.Indigo))
     }
     Section("连接方式") {
         if (m.ui.active) {
-            ValueRow("车联来源", sourceTitle, "断开后可以更换")
+            ValueRow("车联来源", sourceTitle, "断开后可以更换", icon = RowIcon(R.drawable.ic_smartphone, Tile.Navy))
         } else {
-            ChoiceRow("车联来源", null, m.sources, m.source, a.onSource)
-            RowDivider()
+            ChoiceRow("车联来源", null, m.sources, m.source, icon = RowIcon(R.drawable.ic_smartphone, Tile.Navy), onPick = a.onSource)
+            RowDivider(true)
             ChoiceRow("输出协议", null, listOf(
                 Choice(false, "CarBitLink", "亿连 EasyConnection 车机；识别到 QDLink 车机时自动改用 QDLink"),
                 Choice(true, "本机显示", "在手机上预览并操作，不需要车机"),
-            ), m.local, a.onLocal)
+            ), m.local, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onLocal)
             if (!m.local) {
-                RowDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("连接", Modifier.weight(1f), fontSize = 16.sp, color = colors.onSurface)
+                RowDivider(true)
+                RowScaffold("连接", null, RowIcon(R.drawable.ic_swap, Tile.Orange)) {
                     Segments(listOf("有线 USB", "无线"), if (m.wireless) 1 else 0) { a.onWireless(it == 1) }
                 }
                 if (m.wireless) {
-                    RowDivider()
-                    ValueRow("无线车机", m.carName ?: "未选择", "实验功能，先用有线确认车机兼容", a.onPickCar)
+                    RowDivider(true)
+                    ValueRow("无线车机", m.carName ?: "未选择", "实验功能，先用有线确认车机兼容", icon = RowIcon(R.drawable.ic_wifi, Tile.Blue), onClick = a.onPickCar)
                 }
             }
         }

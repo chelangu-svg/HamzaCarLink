@@ -37,7 +37,7 @@ class CarStatus(
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(BACKGROUND)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, BACKGROUND)
             setPadding(dp(48), dp(24), dp(48), dp(24))
             addView(text(title, 28f, Color.WHITE, bold = true))
             body?.let { addView(text(it, 17f, MUTED)) }
@@ -45,7 +45,10 @@ class CarStatus(
             button?.let { label ->
                 addView(text(label, 20f, Color.WHITE, bold = true).apply {
                     setPadding(dp(36), dp(16), dp(36), dp(16))
-                    background = GradientDrawable().apply { setColor(ACCENT); cornerRadius = dp(28).toFloat() }
+                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ACCENT_LIGHT, ACCENT)).apply {
+                        cornerRadius = dp(40).toFloat()
+                        setStroke(dp(1), Color.argb(0x90, 0xFF, 0xFF, 0xFF))
+                    }
                     setOnClickListener { onButton() }
                 }, spaced())
             }
@@ -53,7 +56,8 @@ class CarStatus(
     }
 
     private companion object {
-        val BACKGROUND = Color.rgb(0x0B, 0x12, 0x20)
+        val BACKGROUND = intArrayOf(Color.rgb(0x1A, 0x3E, 0x8C), Color.rgb(0x0C, 0x1C, 0x44), Color.rgb(0x1E, 0x18, 0x4A))
+        val ACCENT_LIGHT = Color.rgb(0x5A, 0x9B, 0xFF)
         val ACCENT = Color.rgb(0x1F, 0x6F, 0xFF)
         val MUTED = Color.rgb(0xA9, 0xB6, 0xC8)
     }

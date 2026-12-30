@@ -23,8 +23,9 @@ android {
         applicationId = "io.github.hamzacarlink.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.1"
+        // -PtestVersionCode 只用来在本地验证应用内更新
+        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 4
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
@@ -89,7 +90,7 @@ dependencies {
     implementation(project(":carlife"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.preference:preference-ktx:1.2.1")
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -100,7 +101,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.mockito:mockito-core:5.11.0")

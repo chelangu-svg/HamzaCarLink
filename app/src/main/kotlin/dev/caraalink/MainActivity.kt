@@ -18,8 +18,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,8 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionSnapshot
@@ -43,13 +39,14 @@ import dev.caraalink.settings.AppSettings
 import dev.caraalink.source.SourceCatalog
 import dev.caraalink.source.SourceId
 import dev.caraalink.ui.AboutScreen
-import dev.caraalink.ui.BottomNav
 import dev.caraalink.ui.CalibrationScreen
 import dev.caraalink.ui.Choice
+import dev.caraalink.ui.GlassScaffold
 import dev.caraalink.ui.HelpScreen
 import dev.caraalink.ui.HomeActions
 import dev.caraalink.ui.HomeModel
 import dev.caraalink.ui.HomeScreen
+import dev.caraalink.ui.MenuItem
 import dev.caraalink.ui.NEARBY_PERMISSION
 import dev.caraalink.ui.NearbyCarsScreen
 import dev.caraalink.ui.RootScreen
@@ -107,7 +104,8 @@ class MainActivity : ComponentActivity() {
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
         val back = { screen = if (screen == Screen.CALIBRATION || screen == Screen.ROOT) Screen.SETTINGS else Screen.HOME }
         BackHandler(enabled = screen != Screen.HOME) { back() }
-        Box(Modifier.fillMaxSize()) {
+        val tabs = listOf(Screen.HOME, Screen.SETTINGS, Screen.ABOUT)
+        GlassScaffold(MENU, tabs.indexOf(screen).takeIf { it >= 0 }, { screen = tabs[it] }) {
             when (screen) {
                 Screen.HOME -> Home(onHelp = { screen = Screen.HELP }, onPickCar = { screen = Screen.NEARBY })
                 Screen.SETTINGS -> SettingsScreen { screen = if (it == SettingsPage.ROOT) Screen.ROOT else Screen.CALIBRATION }
@@ -117,8 +115,6 @@ class MainActivity : ComponentActivity() {
                 Screen.CALIBRATION -> CalibrationScreen(back)
                 Screen.ROOT -> RootScreen(back)
             }
-            val tabs = listOf(Screen.HOME, Screen.SETTINGS, Screen.ABOUT)
-            if (screen in tabs) BottomNav(listOf("首页", "设置", "关于"), tabs.indexOf(screen), Modifier.align(Alignment.BottomCenter)) { screen = tabs[it] }
         }
     }
 
@@ -222,6 +218,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "MainActivity"
+        val MENU = listOf(MenuItem("首页", R.drawable.ic_home), MenuItem("设置", R.drawable.ic_settings), MenuItem("关于", R.drawable.ic_info))
         const val ACTION_USB_PERMISSION = "dev.caraalink.USB_PERMISSION"
     }
 }

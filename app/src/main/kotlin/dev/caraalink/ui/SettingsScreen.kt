@@ -33,6 +33,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.link.TouchCalibration
 import dev.caraalink.root.RootShell
 import dev.caraalink.root.RootTweak
+import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.AudioOutput
 import dev.caraalink.video.ScaleMode
@@ -48,56 +49,56 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类�
     Section("画面") {
         ChoiceRow("分辨率", "车机输出始终按车机要求；这里限制的是向 CarWith 请求的画面", listOf(
             Choice(0, "跟随车机", "最清晰"), Choice(1080, "最高 1080P"), Choice(720, "最高 720P", "手机发热或卡顿时选用"), Choice(480, "最高 480P"),
-        ), AppSettings.sourceShortEdge(c)) { AppSettings.setSourceShortEdge(c, it) }
-        RowDivider()
+        ), AppSettings.sourceShortEdge(c), icon = RowIcon(R.drawable.ic_live_tv, Tile.Blue)) { AppSettings.setSourceShortEdge(c, it) }
+        RowDivider(true)
         ChoiceRow("帧率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 30"), Choice(30, "30 帧"), Choice(60, "60 帧", "需要车机跟得上")),
-            AppSettings.frameRateOverride(c) ?: 0) { AppSettings.setFrameRateOverride(c, it) }
-        RowDivider()
+            AppSettings.frameRateOverride(c) ?: 0, icon = RowIcon(R.drawable.ic_timer, Tile.Indigo)) { AppSettings.setFrameRateOverride(c, it) }
+        RowDivider(true)
         ChoiceRow("视频码率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 6 Mbps"), Choice(4000, "4 Mbps"), Choice(6000, "6 Mbps"), Choice(8000, "8 Mbps"), Choice(12000, "12 Mbps")),
-            AppSettings.bitrateOverrideKbps(c) ?: 0) { AppSettings.setBitrateOverrideKbps(c, it) }
-        RowDivider()
+            AppSettings.bitrateOverrideKbps(c) ?: 0, icon = RowIcon(R.drawable.ic_data_usage, Tile.Teal)) { AppSettings.setBitrateOverrideKbps(c, it) }
+        RowDivider(true)
         ChoiceRow("画面比例", null, listOf(
             Choice(ScaleMode.FIT, "完整显示", "比例不同时留黑边"), Choice(ScaleMode.FILL, "铺满裁切", "边缘可能被裁掉"), Choice(ScaleMode.STRETCH, "拉伸铺满", "画面会变形"),
-        ), AppSettings.scaleMode(c)) { AppSettings.setScaleMode(c, it) }
-        RowDivider()
+        ), AppSettings.scaleMode(c), icon = RowIcon(R.drawable.ic_open_in_full, Tile.Orange)) { AppSettings.setScaleMode(c, it) }
+        RowDivider(true)
         ChoiceRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准"), Choice(125, "大"), Choice(150, "特大")),
-            AppSettings.appScale(c)) { AppSettings.setAppScale(c, it) }
-        RowDivider()
-        SwitchRow("硬件编码", "关闭后改用软件编码，仅用于排查花屏", AppSettings.hardwareEncoder(c)) { AppSettings.setHardwareEncoder(c, it) }
-        RowDivider()
-        SwitchRow("视频直通（实验）", "尺寸一致时把 CarWith 的视频原样送给车机，延迟和发热更低；车机黑屏或花屏请关闭", AppSettings.passthrough(c)) { AppSettings.setPassthrough(c, it) }
+            AppSettings.appScale(c), icon = RowIcon(R.drawable.ic_map, Tile.Green)) { AppSettings.setAppScale(c, it) }
+        RowDivider(true)
+        SwitchRow("硬件编码", "关闭后改用软件编码，仅用于排查花屏", AppSettings.hardwareEncoder(c), icon = RowIcon(R.drawable.ic_extension, Tile.Grey)) { AppSettings.setHardwareEncoder(c, it) }
+        RowDivider(true)
+        SwitchRow("视频直通（实验）", "尺寸一致时把 CarWith 的视频原样送给车机，延迟和发热更低；车机黑屏或花屏请关闭", AppSettings.passthrough(c), icon = RowIcon(R.drawable.ic_science, Tile.Purple)) { AppSettings.setPassthrough(c, it) }
     }
     Section("触控") {
-        ValueRow("触控坐标校准", if (AppSettings.touchCalibration(c).isIdentity) "未校准" else "已校准") { onOpen(SettingsPage.CALIBRATION) }
-        RowDivider()
-        SwitchRow("多点触控（实验）", "需要车机屏幕上报多个触点；单指操作异常请关闭", AppSettings.multiTouch(c)) { AppSettings.setMultiTouch(c, it) }
+        ValueRow("触控坐标校准", if (AppSettings.touchCalibration(c).isIdentity) "未校准" else "已校准", icon = RowIcon(R.drawable.ic_location_on, Tile.Red)) { onOpen(SettingsPage.CALIBRATION) }
+        RowDivider(true)
+        SwitchRow("多点触控（实验）", "需要车机屏幕上报多个触点；单指操作异常请关闭", AppSettings.multiTouch(c), icon = RowIcon(R.drawable.ic_grid_view, Tile.Indigo)) { AppSettings.setMultiTouch(c, it) }
     }
     Section("声音") {
         ChoiceRow("音频输出方式", "声音从手机经车载蓝牙播放，电话由系统蓝牙处理", listOf(
             Choice(AudioOutput.AUTO, "自动", "音乐应用已经直接出声时，不再重复播放"),
             Choice(AudioOutput.APP, "由HamzaCarLink播放", "播放 CarWith 送来的全部声音"),
             Choice(AudioOutput.NATIVE_ONLY, "由音乐应用直接播放", "HamzaCarLink不出声"),
-        ), AppSettings.audioOutput(c)) { AppSettings.setAudioOutput(c, it) }
+        ), AppSettings.audioOutput(c), icon = RowIcon(R.drawable.ic_volume, Tile.Red)) { AppSettings.setAudioOutput(c, it) }
     }
     Section("连接") {
-        SwitchRow("自动连接", "插上车机，或打开应用时，自动开始", AppSettings.autoConnect(c)) { AppSettings.setAutoConnect(c, it) }
-        RowDivider()
-        SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c)) { AppSettings.setAutoReconnect(c, it) }
+        SwitchRow("自动连接", "插上车机，或打开应用时，自动开始", AppSettings.autoConnect(c), icon = RowIcon(R.drawable.ic_power, Tile.Green)) { AppSettings.setAutoConnect(c, it) }
+        RowDivider(true)
+        SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c), icon = RowIcon(R.drawable.ic_restart_alt, Tile.Blue)) { AppSettings.setAutoReconnect(c, it) }
     }
     BackgroundSection(c)
     Section("高级") {
-        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要") { onOpen(SettingsPage.ROOT) }
+        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
     }
     Section("调试日志") {
-        SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c)) { AppSettings.setVerboseLogging(c, it) }
-        RowDivider()
-        SwitchRow("画面上显示帧率", null, AppSettings.debugOverlay(c)) { AppSettings.setDebugOverlay(c, it) }
-        RowDivider()
-        ValueRow("导出日志", "分享", "包含手机型号和车机信息，分享前请确认对象") {
+        SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c), icon = RowIcon(R.drawable.ic_bug, Tile.Orange)) { AppSettings.setVerboseLogging(c, it) }
+        RowDivider(true)
+        SwitchRow("画面上显示帧率", null, AppSettings.debugOverlay(c), icon = RowIcon(R.drawable.ic_visibility, Tile.Teal)) { AppSettings.setDebugOverlay(c, it) }
+        RowDivider(true)
+        ValueRow("导出日志", "分享", "包含手机型号和车机信息，分享前请确认对象", icon = RowIcon(R.drawable.ic_log, Tile.Blue)) {
             runCatching { c.startActivity(Intent.createChooser(DiagnosticLogger(c, "share").shareAllLogsIntent(), "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
-        RowDivider()
-        ValueRow("清空日志", "清空") { DiagnosticLogger.clearAll(c); Toast.makeText(c, "日志已清空", Toast.LENGTH_SHORT).show() }
+        RowDivider(true)
+        ValueRow("清空日志", "清空", icon = RowIcon(R.drawable.ic_close, Tile.Grey)) { DiagnosticLogger.clearAll(c); Toast.makeText(c, "日志已清空", Toast.LENGTH_SHORT).show() }
     }
 }
 
@@ -114,15 +115,15 @@ private fun BackgroundSection(c: Context) {
     fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Toast.makeText(c, "系统没有提供这个页面", Toast.LENGTH_SHORT).show() } }
     val self = Uri.parse("package:${c.packageName}")
     Section("后台运行") {
-        ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，手机息屏时画面不中断") { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
-        RowDivider()
-        ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 CarWith") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
+        ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，手机息屏时画面不中断", icon = RowIcon(R.drawable.ic_battery, Tile.Green)) { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
+        RowDivider(true)
+        ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 CarWith", icon = RowIcon(R.drawable.ic_open_in_new, Tile.Indigo)) { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
         if (autostart != null) {
-            RowDivider()
-            ValueRow("自启动", "去设置", "HyperOS 需要单独允许") { open(Intent(autostart)) }
+            RowDivider(true)
+            ValueRow("自启动", "去设置", "HyperOS 需要单独允许", icon = RowIcon(R.drawable.ic_schedule, Tile.Orange)) { open(Intent(autostart)) }
         }
-        RowDivider()
-        ValueRow("应用权限", "去设置", "HyperOS 的“后台弹出界面”在其他权限里") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)) }
+        RowDivider(true)
+        ValueRow("应用权限", "去设置", "HyperOS 的“后台弹出界面”在其他权限里", icon = RowIcon(R.drawable.ic_lock, Tile.Grey)) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)) }
     }
 }
 

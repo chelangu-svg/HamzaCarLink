@@ -39,6 +39,9 @@ object Msg {
     const val SCREEN_ON = 0x10018
     const val FOREGROUND = 0x1001B
     const val GO_TO_DESKTOP = 0x10021
+    /** 手机上报各模块（导航、音乐、语音等）是否开启。 */
+    const val MODULE_STATUS = 0x10026
+    const val MODULE_CONTROL = 0x18028
     const val HU_GO_TO_FOREGROUND = 0x18025
     const val HU_STATISTIC_INFO = 0x18027
     const val HU_AUTH_REQUEST = 0x18048

@@ -29,6 +29,9 @@
     <!-- 可选：息屏后保持传输，用户在设置里自行授予。 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- 应用内更新：下载并核对新版本后，打开系统安装界面，由用户确认。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- 包可见性（API 30+）：检查并启动手机自带的车联应用。 -->
     <queries>
         <package android:name="com.miui.carlink" />
