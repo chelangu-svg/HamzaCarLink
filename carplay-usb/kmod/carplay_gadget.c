@@ -31,6 +31,11 @@
 #include <linux/usb/gadget.h>
 #include <linux/wait.h>
 
+/* HamzaCarLink: kernels before 6.0 (e.g. android13-5.15) use the older name. */
+#ifndef usb_gadget_register_driver
+#define usb_gadget_register_driver(driver) usb_gadget_probe_driver(driver)
+#endif
+
 #define DRIVER_NAME     "carplay_gadget"
 #define EP0_BUF_SIZE    512
 #define EP_OUT_BUF_SIZE 512

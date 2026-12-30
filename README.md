@@ -43,7 +43,7 @@
 | **亿连 CarBitLink** | 有线、无线 | 主要支持的方式；识别到 QDLink 车机时自动切换 |
 | **Android Auto 车机** | 有线 | 实验。不少原厂车机只认谷歌证书，会拒绝连接 |
 | **无线 CarPlay** | 无线 | 实验。需要 Android 12，不需要 Root |
-| **有线 CarPlay** | 有线 | 实验。需要 Root，目前只适配小米 MIX Flip 2；还在调试，车机可能连上但没有画面 |
+| **有线 CarPlay** | 有线 | 实验。需要 Root，目前只适配小米 MIX Flip 2 和 OPPO Find N3；还在调试，车机可能连上但没有画面 |
 | **本机显示** | 不用车 | 在手机上预览和操作 |
 
 无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。

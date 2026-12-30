@@ -1,5 +1,9 @@
 # 更新记录
 
+## [1.4.7](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.7)
+
+- 有线 CarPlay（实验，需要 Root）：增加 OPPO Find N3 的内核组件（内核 5.15.197，ColorOS 17.0.0.100），和小米 MIX Flip 2 的各自独立，互不影响
+
 ## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
 
 - 来源列表固定显示 OPPO Car+（OPPO、一加、真我手机自带），手机上没有时会说明原因

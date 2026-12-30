@@ -466,7 +466,7 @@ object WiredUsbController {
     internal fun startError(code: Int, output: String): Pair<String, Boolean> = when {
         code == 4 || output.contains("缺少 /data/local/tmp") -> "有线 CarPlay 还没有适配这台手机的系统内核（${WiredComponents.kernel()}）" to false
         code == 3 -> "系统更新过，有线 CarPlay 需要重新适配（${WiredComponents.kernel()}）" to false
-        code == 5 -> "这台手机的 USB 接口和预期不一样，没有做任何改动。请导出日志发给开发者" to false
+        code == 5 -> "这台手机的 USB 接口和预期不一样，没有做任何改动。请导出日志发给开发者（${WiredComponents.kernel()}）" to false
         output.contains("denied", true) || output.contains("not allowed", true) -> NO_ROOT to false
         else -> "启动失败（$code）。请先点“断开连接”，再拔线重试" to true
     }
