@@ -9,11 +9,12 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,9 +49,20 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 玻璃背后的画面。[scroll] 是当前页的滚动位置，滚动时玻璃要跟着重画。 */
+/** 玻璃背后的画面。 */
 class Backdrop(internal val layer: GraphicsLayer) {
-    var scroll by mutableStateOf<ScrollState?>(null)
+    /** 读取各处滚动位置的函数。滚动只移动图层、不触发重画，所以玻璃要在绘制时逐个读一遍来订阅。 */
+    internal val movements = mutableStateListOf<() -> Any?>()
+}
+
+/** 内容按 [position] 移动时，让浮在上面的玻璃跟着重画。 */
+@Composable
+fun MovesUnderGlass(key: Any, position: () -> Any?) {
+    val backdrop = LocalBackdrop.current ?: return
+    DisposableEffect(backdrop, key) {
+        backdrop.movements += position
+        onDispose { backdrop.movements -= position }
+    }
 }
 
 val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
@@ -156,7 +168,7 @@ fun Modifier.liquidGlass(backdrop: Backdrop?) = composed {
         if (Build.VERSION.SDK_INT >= 31 && !size.isEmpty()) lens.renderEffect = lensEffect(size, density).asComposeRenderEffect()
         onDrawBehind {
             if (backdrop != null && Build.VERSION.SDK_INT >= 31 && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
-                backdrop.scroll?.value // 只为订阅滚动，滚动时重画玻璃
+                backdrop.movements.forEach { it() }
                 lens.record { translate(-at.x, -at.y) { drawLayer(backdrop.layer) } }
                 clipPath(clear.path) { drawLayer(lens) }
                 clear.draw(this)

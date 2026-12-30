@@ -1,5 +1,12 @@
 # 更新记录
 
+## [1.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3)
+
+- 首页、设置、关于之间可以左右滑动切换，页面和底部菜单的玻璃滴一起跟手移动
+- 按住底部菜单左右拖时，页面也会跟着动
+- 打开和退出子页面有推入、退回动画
+- 首页顶部加上应用图标
+
 ## [1.2](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.2)
 
 - 全新液态玻璃界面：通透卡片、边缘高光、柔光背景，深色模式一起换新

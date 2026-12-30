@@ -8,18 +8,27 @@ import android.graphics.RenderNode
 import android.media.ImageReader
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.assertIsSelected
 import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
@@ -41,11 +50,16 @@ class ScreensTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val menu = listOf(MenuItem("首页", R.drawable.ic_home), MenuItem("设置", R.drawable.ic_settings), MenuItem("关于", R.drawable.ic_info))
-    private var tab by mutableStateOf<Int?>(null)
-    private fun show(selected: Int? = null, content: @Composable () -> Unit) {
-        tab = selected
-        rule.setContent { BridgeTheme { GlassScaffold(menu, tab, { tab = it }, content) } }
+    private var sub by mutableStateOf<String?>(null)
+
+    /** [tab] 为 null 时把内容当作子页面显示。 */
+    private fun show(tab: Int? = null, content: @Composable () -> Unit) {
+        sub = if (tab == null) "sub" else null
+        showPages(tab ?: 0, content) { if (it == tab) content() }
     }
+
+    private fun showPages(first: Int, subPage: @Composable () -> Unit = {}, page: @Composable (Int) -> Unit) =
+        rule.setContent { BridgeTheme { GlassScaffold(menu, rememberPagerState(first) { menu.size }, sub, { subPage() }, page) } }
 
     /** 用硬件渲染截图，液态玻璃的模糊和折射才会画出来。 */
     private fun shot(name: String) {
@@ -122,9 +136,11 @@ class ScreensTest {
         shot("home-dark")
     }
 
+    private val names = listOf("甲页", "乙页", "丙页")
+
     @Test
     fun menuSwitchesByTapAndByDragging() {
-        show(0) { Text(listOf("甲页", "乙页", "丙页")[tab ?: 0]) }
+        showPages(0) { Text(names[it]) }
         rule.onNodeWithText("设置").performClick()
         rule.onNodeWithText("乙页").assertIsDisplayed()
         rule.onNodeWithText("设置").performTouchInput { down(center); repeat(10) { moveBy(Offset(width / 10f, 0f)) }; up() }
@@ -132,6 +148,47 @@ class ScreensTest {
         rule.onNodeWithText("关于").assertIsSelected()
         rule.onNodeWithText("关于").performTouchInput { down(center); repeat(10) { moveBy(Offset(-width * 0.3f, 0f)) }; up() }
         rule.onNodeWithText("甲页").assertIsDisplayed()
+    }
+
+    @Test
+    fun swipingThePageMovesTheMenuToo() {
+        showPages(0) { Box(Modifier.fillMaxSize().testTag(names[it])) { Text(names[it]) } }
+        rule.onNodeWithTag("甲页").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("乙页").assertIsDisplayed()
+        rule.onNodeWithText("设置").assertIsSelected()
+        rule.onNodeWithTag("乙页").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("关于").assertIsSelected()
+        rule.onNodeWithTag("丙页").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("丙页").assertIsDisplayed()
+        rule.onNodeWithTag("丙页").performTouchInput { swipeRight() }
+        rule.onNodeWithText("设置").assertIsSelected()
+    }
+
+    @Test
+    fun aShortSwipeReturnsToTheSamePage() {
+        showPages(1) { Box(Modifier.fillMaxSize().testTag(names[it])) { Text(names[it]) } }
+        rule.onNodeWithTag("乙页").performTouchInput { down(center); repeat(10) { moveBy(Offset(-width * 0.02f, 0f), 60) }; advanceEventTime(400); up() }
+        rule.onNodeWithText("乙页").assertIsDisplayed()
+        rule.onNodeWithText("设置").assertIsSelected()
+    }
+
+    @Test
+    fun halfwayThroughASwipeBothPagesAreVisible() {
+        showPages(0) { if (it == 0) HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions()) else SettingsScreen {} }
+        rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(Offset(-width * 0.05f, 0f)) } }
+        shot("swipe")
+        rule.onRoot().performTouchInput { up() }
+    }
+
+    @Test
+    fun returningFromASubPageKeepsTheTab() {
+        showPages(1, { Text("子页面") }) { Text(names[it]) }
+        rule.runOnIdle { sub = "x" }
+        rule.onNodeWithText("子页面").assertIsDisplayed()
+        rule.onNodeWithText("乙页").assertDoesNotExist()
+        rule.runOnIdle { sub = null }
+        rule.onNodeWithText("乙页").assertIsDisplayed()
+        rule.onNodeWithText("设置").assertIsSelected()
     }
 
     @Test

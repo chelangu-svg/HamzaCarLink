@@ -1,5 +1,8 @@
 package dev.caraalink.ui
 
+import dev.caraalink.R
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.Image
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +36,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,10 +75,9 @@ private fun IconTile(icon: RowIcon) = Box(
 
 /** 一页：大标题、可选副标题和返回入口，内容可滚动，底部给导航栏留位置。 */
 @Composable
-fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, bottom: Int = 110, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, bottom: Int = 110, logo: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
-    val backdrop = LocalBackdrop.current
-    SideEffect { backdrop?.scroll = scroll }
+    MovesUnderGlass(scroll) { scroll.value }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -86,13 +87,25 @@ fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, 
                 TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.padding(top = 6.dp)) { Text("‹ 返回", fontSize = 16.sp) }
             }
             Column(Modifier.padding(start = 4.dp, top = if (onBack == null) 22.dp else 0.dp, bottom = 4.dp)) {
-                Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                if (subtitle != null) Text(subtitle, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (logo) Logo(Modifier.padding(end = 12.dp).size(44.dp))
+                    Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                }
+                if (subtitle != null) Text(subtitle, Modifier.padding(top = if (logo) 8.dp else 4.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             content()
             Spacer(Modifier.navigationBarsPadding().padding(bottom = bottom.dp))
         }
     }
+}
+
+/** 应用图标，与桌面上的相同。前景图四周有留白，画大一些再裁掉。 */
+@Composable
+private fun Logo(modifier: Modifier) = Box(
+    modifier.clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(listOf(Color(0xFF143F9A), Color(0xFF06163D)))),
+    contentAlignment = Alignment.Center,
+) {
+    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(66.dp))
 }
 
 @Composable

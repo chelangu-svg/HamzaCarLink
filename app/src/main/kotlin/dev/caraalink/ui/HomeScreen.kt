@@ -46,7 +46,7 @@ class HomeActions(
 )
 
 @Composable
-fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机自带的车联画面送到亿连车机") {
+fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机自带的车联画面送到亿连车机", logo = true) {
     val colors = MaterialTheme.colorScheme
     val sourceTitle = m.sources.firstOrNull { it.value == m.source }?.label ?: m.source.title
     Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {

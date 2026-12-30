@@ -18,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -59,8 +61,9 @@ import dev.caraalink.ui.shouldAutoConnect
 import dev.caraalink.ui.startWireless
 import dev.caraalink.ui.theme.BridgeTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-enum class Screen { HOME, SETTINGS, ABOUT, HELP, NEARBY, CALIBRATION, ROOT }
+enum class SubPage { HELP, NEARBY, CALIBRATION, ROOT }
 
 /** 唯一的主界面，也是系统把“车机已插入”事件送达的地方。 */
 class MainActivity : ComponentActivity() {
@@ -101,25 +104,31 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun App() {
-        var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
-        val back = { screen = if (screen == Screen.CALIBRATION || screen == Screen.ROOT) Screen.SETTINGS else Screen.HOME }
-        BackHandler(enabled = screen != Screen.HOME) { back() }
-        val tabs = listOf(Screen.HOME, Screen.SETTINGS, Screen.ABOUT)
-        GlassScaffold(MENU, tabs.indexOf(screen).takeIf { it >= 0 }, { screen = tabs[it] }) {
-            when (screen) {
-                Screen.HOME -> Home(onHelp = { screen = Screen.HELP }, onPickCar = { screen = Screen.NEARBY })
-                Screen.SETTINGS -> SettingsScreen { screen = if (it == SettingsPage.ROOT) Screen.ROOT else Screen.CALIBRATION }
-                Screen.ABOUT -> AboutScreen()
-                Screen.HELP -> HelpScreen(back)
-                Screen.NEARBY -> NearbyCarsScreen(back) { screen = Screen.HOME }
-                Screen.CALIBRATION -> CalibrationScreen(back)
-                Screen.ROOT -> RootScreen(back)
+        val pager = rememberPagerState { MENU.size }
+        val scope = rememberCoroutineScope()
+        var sub by rememberSaveable { mutableStateOf<SubPage?>(null) }
+        val back = { sub = null }
+        BackHandler(enabled = sub != null || pager.currentPage != 0) {
+            if (sub != null) back() else scope.launch { pager.animateScrollToPage(0) }
+        }
+        GlassScaffold(MENU, pager, sub, subPage = {
+            when (it) {
+                SubPage.HELP -> HelpScreen(back)
+                SubPage.NEARBY -> NearbyCarsScreen(back) { sub = null }
+                SubPage.CALIBRATION -> CalibrationScreen(back)
+                SubPage.ROOT -> RootScreen(back)
+            }
+        }) {
+            when (it) {
+                0 -> Home(shown = pager.settledPage == 0, onHelp = { sub = SubPage.HELP }, onPickCar = { sub = SubPage.NEARBY })
+                1 -> SettingsScreen { p -> sub = if (p == SettingsPage.ROOT) SubPage.ROOT else SubPage.CALIBRATION }
+                else -> AboutScreen()
             }
         }
     }
 
     @Composable
-    private fun Home(onHelp: () -> Unit, onPickCar: () -> Unit) {
+    private fun Home(shown: Boolean, onHelp: () -> Unit, onPickCar: () -> Unit) {
         var snapshot by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
         DisposableEffect(Unit) {
             val l: (ConnectionSnapshot) -> Unit = { s -> runOnUiThread { snapshot = s } }
@@ -129,6 +138,8 @@ class MainActivity : ComponentActivity() {
         var fps by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) { while (true) { fps = PerfStats.mirrorFps; delay(1000) } }
         var version by remember { mutableIntStateOf(0) }
+        // 滑回首页时重新读取设置和可用来源。
+        LaunchedEffect(shown) { if (shown) version++ }
         val changed = { block: () -> Unit -> block(); notice = null; version++ }
         val sources = remember(version, snapshot.link) { SourceCatalog.list(this).map { Choice(it.id, it.id.title, it.note, it.ready) } }
         val streaming = snapshot.phase == ConnectionPhase.STREAMING
