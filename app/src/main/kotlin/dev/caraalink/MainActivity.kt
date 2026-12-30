@@ -210,6 +210,7 @@ class MainActivity : ComponentActivity() {
                 resolution = if (carPlayOn) cp?.resolution ?: "连接后显示" else snapshot.videoSize?.let { "${it.first} × ${it.second}" } ?: "连接后显示",
                 fps = if (carPlayOn) cp?.fps?.let { "$it fps" } ?: "连接后显示" else if (streaming) "$fps fps" else "连接后显示",
                 notice = notice,
+                protocol = if (carPlayOn) null else snapshot.protocol,
                 carPlayInfo = if (!carPlayOn) null else CarPlayInfo(
                     needs = needs,
                     model = if (wiredCarPlay) null else CarPlayControl.modelName(this),
@@ -256,6 +257,8 @@ class MainActivity : ComponentActivity() {
                 val car = carToRetry(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this))
                 if (car == null || !granted(NEARBY_PERMISSION)) pickCar() else startWireless(this, car.address, car.name)
             }
+            AppSettings.output(this) == Output.ICCOA -> pickCar()
+            AppSettings.output(this) == Output.AUTO && getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() -> pickCar()
             else -> startCable()
         }
     }

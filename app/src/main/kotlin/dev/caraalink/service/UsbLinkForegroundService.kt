@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import dev.caraalink.androidauto.AndroidAutoSession
+import dev.caraalink.iccoa.IccoaSession
 import dev.caraalink.link.CarSession
 import dev.caraalink.link.OutputSession
 import android.hardware.usb.UsbAccessory
@@ -145,6 +146,10 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
+            ACTION_START_CARLINK -> {
+                val address = intent.getStringExtra(EXTRA_CAR_ADDRESS).orEmpty()
+                beginCarLink(RememberedCar(intent.getStringExtra(EXTRA_CAR_NAME) ?: "CarLink 车机", address), intent.getStringExtra(EXTRA_CAR_CODE).orEmpty())
+            }
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -220,6 +225,9 @@ class UsbLinkForegroundService : Service() {
             Unit
         }
         // 插上哪种车机就用哪种协议，不需要用户先选对。
+        ConnectionStateHolder.update {
+            it.copy(protocol = if (AndroidAutoSession.matches(accessory)) "Android Auto" else if (accessory.manufacturer == QdTransport.MANUFACTURER) "QDLink" else "CarBitLink")
+        }
         s = if (AndroidAutoSession.matches(accessory)) {
             AndroidAutoSession(this, AndroidAutoSession.usb(this, accessory), AppSettings.source(this), onEnded = ended)
         } else CarSession(this, accessory, AppSettings.source(this), onEnded = ended)
@@ -328,11 +336,40 @@ class UsbLinkForegroundService : Service() {
         wirelessStreamed = false
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
-                phase = ConnectionPhase.DISCONNECTED, target = target)
+                phase = ConnectionPhase.DISCONNECTED, target = target, protocol = "CarBitLink")
         }
         startWirelessSession()
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         armWirelessTimeout(SEARCH_TIMEOUT_MS) { endWireless(WirelessPhase.NOT_FOUND) }
+    }
+
+    /** CarLink 每次都要车机上当前的配对码，所以断开后不自动重连，由用户重新选车。 */
+    private fun beginCarLink(target: RememberedCar, code: String) {
+        startForegroundWithMic(wireless = true)
+        if (target.address.isEmpty() || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
+            wirelessLog.log("start carlink ignored")
+            if (session == null) stopSelfCleanly()
+            return
+        }
+        stopping = false
+        acquireWakeLock()
+        closeWireless(disconnect = true)
+        session?.stop()
+        session = null
+        ConnectionStateHolder.update {
+            it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.CONNECTING, suggestion = null, target = target, protocol = "CarLink")
+        }
+        lateinit var s: IccoaSession
+        s = IccoaSession(this, target.address, code, AppSettings.source(this)) { reason ->
+            handler.post {
+                Log.i(TAG, "carlink ended: $reason")
+                if (session !== s) return@post
+                session = null
+                stopSelfCleanly()
+            }
+        }
+        session = s
+        s.start()
     }
 
     private fun startWirelessSession() {
@@ -554,7 +591,7 @@ class UsbLinkForegroundService : Service() {
         // Searching phases end with the service; NOT_FOUND, FAILED and WIFI_OFF stay for Home.
         ConnectionStateHolder.update {
             val active = it.wireless == WirelessPhase.SEARCHING || it.wireless == WirelessPhase.CONNECTING || it.wireless == WirelessPhase.RECONNECTING
-            it.copy(link = CarLink.NONE, wireless = if (active) WirelessPhase.IDLE else it.wireless)
+            it.copy(link = CarLink.NONE, protocol = null, wireless = if (active) WirelessPhase.IDLE else it.wireless)
         }
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -650,6 +687,8 @@ class UsbLinkForegroundService : Service() {
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
+        const val ACTION_START_CARLINK = "dev.caraalink.service.action.START_CARLINK"
+        const val EXTRA_CAR_CODE = "car_code"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
     }

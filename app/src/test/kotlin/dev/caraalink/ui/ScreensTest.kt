@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -105,6 +106,34 @@ class ScreensTest {
         rule.onNodeWithText("开始连接").performClick()
         assertEquals(1, started)
         rule.onNodeWithText("断开连接").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeAuto() {
+        var picked = 0
+        show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot()), Output.AUTO), HomeActions(onPickCar = { picked++ })) }
+        shot("home-auto")
+        rule.onNodeWithText("附近的车机").performScrollTo().performClick()
+        assertEquals(1, picked)
+    }
+
+    @Test
+    fun nearbyCarsShareOneList() {
+        val easy = NearbyCar(dev.caraalink.wireless.NearbyDevice("亿连示例", "02:00:00:00:00:01", true), false)
+        val link = NearbyCar(dev.caraalink.wireless.NearbyDevice("CarLink 示例", "02:00:00:00:00:02", true), true)
+        var pairing by mutableStateOf<String?>(null)
+        val picked = mutableListOf<NearbyCar>()
+        var code = ""
+        show { Page("附近的车机", "请让车机停留在手机互联页面", {}) {
+            NearbyCarList(listOf(link, easy), null, null, pairing, { picked += it; if (it.carLink) pairing = it.device.address }, { _, c -> code = c })
+        } }
+        rule.onNodeWithText("亿连示例").performClick()
+        rule.onNodeWithText("CarLink 示例").performClick()
+        assertEquals(listOf(easy, link), picked)
+        rule.onNodeWithText("车机上的六位配对码").performTextInput("12a34 567")
+        shot("nearby-pairing")
+        rule.onNodeWithText("配对并连接").performClick()
+        assertEquals("123456", code)
     }
 
     @Test

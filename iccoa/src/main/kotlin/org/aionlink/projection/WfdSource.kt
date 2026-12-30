@@ -88,7 +88,7 @@ class WfdSource(
         listener.bind(InetSocketAddress(local, port), 1)
         server = listener
         publish("LISTENING")
-        Thread({ run(listener) }, "AionLink-rtsp").apply { isDaemon = true; start() }
+        Thread({ run(listener) }, "iccoa-rtsp").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
@@ -238,7 +238,7 @@ class WfdSource(
                     request(output, "GET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0", listOf("Session: $sessionId"), "", "KEEPALIVE")
                 }
             } catch (_: InterruptedException) { } catch (_: IOException) { }
-        }, "AionLink-rtsp-keepalive").apply { isDaemon = true; start() }
+        }, "iccoa-rtsp-keepalive").apply { isDaemon = true; start() }
     }
 
     private fun request(output: OutputStream, line: String, headers: List<String>, body: String, label: String) {
@@ -254,7 +254,7 @@ class WfdSource(
         val text = buildString {
             append(line).append("\r\n")
             append("Date: ").append(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC))).append("\r\n")
-            append("Server: AionLinkOpen/0.28\r\n")
+            append("Server: HamzaCarLink\r\n")
             headers.forEach { append(it).append("\r\n") }
             if (bytes.isNotEmpty()) append("Content-Length: ${bytes.size}\r\n")
             append("\r\n")

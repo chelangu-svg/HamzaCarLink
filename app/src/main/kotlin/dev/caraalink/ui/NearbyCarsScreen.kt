@@ -13,10 +13,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,10 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.iccoa.IccoaScanner
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.wireless.NearbyDevice
@@ -44,19 +50,30 @@ import java.net.InetAddress
 internal val NEARBY_PERMISSION =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
 
-/** 选一次车机：实时扫描 Wi-Fi 直连设备，上次连过的排在最前。 */
+/** 列表里的一台车机。[carLink] 为 true 时通过蓝牙发现、要输入配对码，否则是亿连的 Wi-Fi 直连。 */
+data class NearbyCar(val device: NearbyDevice, val carLink: Boolean)
+
+/** 选一次车机：亿连和 CarLink 车机在同一个列表里，点哪台就用哪种协议。 */
 @Composable
 fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
+    val output = remember { AppSettings.output(context) }
+    val easyConn = output != AppSettings.Output.ICCOA
+    val carLink = output == AppSettings.Output.ICCOA || output == AppSettings.Output.AUTO
+    val permissions = remember { (listOf(NEARBY_PERMISSION) + if (carLink) IccoaScanner.PERMISSIONS.toList() else emptyList()).distinct() }
+    fun missing() = permissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     val remembered = remember { AppSettings.wirelessCar(context) }
-    var granted by remember { mutableStateOf(context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED) }
+    var granted by remember { mutableStateOf(missing().isEmpty()) }
     var asks by remember { mutableStateOf(0) }
     var wifiOn by remember { mutableStateOf(true) }
+    var bluetoothOn by remember { mutableStateOf(!carLink || IccoaScanner.bluetoothOn(context)) }
     var peers by remember { mutableStateOf(emptyList<NearbyDevice>()) }
+    var carLinks by remember { mutableStateOf(emptyList<NearbyDevice>()) }
     var connecting by remember { mutableStateOf<String?>(null) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
+    var pairing by remember { mutableStateOf<String?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = missing().isEmpty()
         asks++
     }
 
@@ -65,15 +82,16 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                granted = context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
+                granted = missing().isEmpty()
                 wifiOn = context.getSystemService(WifiManager::class.java)?.isWifiEnabled != false
+                bluetoothOn = !carLink || IccoaScanner.bluetoothOn(context)
                 delay(2_000)
             }
         }
     }
-    LaunchedEffect(Unit) { if (!granted) ask.launch(NEARBY_PERMISSION) }
+    LaunchedEffect(Unit) { if (!granted) ask.launch(missing().toTypedArray()) }
 
-    if (granted && wifiOn) {
+    if (granted && wifiOn && easyConn) {
         DisposableEffect(Unit) {
             val link = WirelessLink(context, DiagnosticLogger(context, "wireless"), object : WirelessLink.Listener {
                 override fun onPeers(found: List<NearbyDevice>) {
@@ -87,47 +105,88 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
             onDispose { link.close() }
         }
     }
+    if (granted && carLink && bluetoothOn) {
+        DisposableEffect(Unit) {
+            val scanner = IccoaScanner(context, DiagnosticLogger(context, "carlink")::log) { if (connecting == null) carLinks = it }
+            scanner.start()
+            onDispose { scanner.stop() }
+        }
+    }
 
-    Page("附近的车机", "请让车机停留在手机互联页面", onBack, 24) {
+    Page("附近的车机", if (easyConn) "请让车机停留在手机互联页面" else "请让车机停留在 CarLink 连接页面", onBack, 24) {
         when {
-            !granted -> Notice("需要“附近的设备”权限", "用来通过 Wi-Fi 直连查找车机。", "授权") {
+            !granted -> Notice("需要“附近的设备”权限", "用来通过${if (carLink) "蓝牙和 " else " "}Wi-Fi 直连查找车机。", "授权") {
                 // 用户选过“不再询问”后系统不再弹窗，只能去应用设置里开。
-                if (asks > 0 && activity?.shouldShowRequestPermissionRationale(NEARBY_PERMISSION) == false) {
+                if (asks > 0 && missing().any { activity?.shouldShowRequestPermissionRationale(it) == false }) {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 } else {
-                    ask.launch(NEARBY_PERMISSION)
+                    ask.launch(missing().toTypedArray())
                 }
             }
             !wifiOn -> Notice("请打开 Wi-Fi", "只需打开开关，不必加入任何网络。", "打开 Wi-Fi 设置") {
                 context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
             }
             else -> {
+                if (!bluetoothOn) Notice("请打开蓝牙", "查找 CarLink 车机要用蓝牙。", "打开蓝牙设置") {
+                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                }
                 Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("正在查找…", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (peers.isNotEmpty()) Section {
-                    peers.forEach { device ->
-                        val note = when {
-                            connecting == device.address -> "正在连接…"
-                            remembered?.address.equals(device.address, ignoreCase = true) -> "上次连接的车机"
-                            device.isCar -> "可能是车机"
-                            else -> "其它设备"
+                NearbyCarList(carLinks.map { NearbyCar(it, true) } + peers.map { NearbyCar(it, false) }, remembered?.address, connecting, pairing,
+                    onPick = { car ->
+                        if (connecting != null) return@NearbyCarList
+                        if (car.carLink) pairing = car.device.address.takeIf { it != pairing }
+                        else {
+                            connecting = car.device.address
+                            startWireless(context, car.device.address, car.device.name)
+                            onConnecting()
                         }
-                        ValueRow(device.name, "连接", note) {
-                            if (connecting == null) {
-                                connecting = device.address
-                                startWireless(context, device.address, device.name)
-                                onConnecting()
-                            }
+                    },
+                    onCode = { car, code ->
+                        if (connecting == null) {
+                            connecting = car.device.address
+                            startCarLink(context, car.device, code)
+                            onConnecting()
                         }
-                    }
-                }
+                    })
             }
         }
+    }
+}
+
+@Composable
+fun NearbyCarList(cars: List<NearbyCar>, remembered: String?, connecting: String?, pairing: String?, onPick: (NearbyCar) -> Unit, onCode: (NearbyCar, String) -> Unit) {
+    if (cars.isEmpty()) return
+    Section {
+        cars.forEachIndexed { i, car ->
+            if (i > 0) RowDivider()
+            val device = car.device
+            val note = when {
+                connecting == device.address -> "正在连接…"
+                car.carLink -> "CarLink 车机"
+                remembered.equals(device.address, ignoreCase = true) -> "上次连接的车机"
+                device.isCar -> "可能是亿连车机"
+                else -> "其它设备"
+            }
+            ValueRow(device.name, "连接", note) { onPick(car) }
+            if (car.carLink && pairing == device.address && connecting == null) PairingCode { onCode(car, it) }
+        }
+    }
+}
+
+@Composable
+private fun PairingCode(onSubmit: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(code, { v -> code = v.filter { it in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(),
+            label = { Text("车机上的六位配对码") }, singleLine = true, shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        BigButton("配对并连接", enabled = code.length == 6) { onSubmit(code) }
     }
 }
 
@@ -145,4 +204,11 @@ fun startWireless(context: Context, address: String? = null, name: String? = nul
     val i = Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)
     if (address != null) i.putExtra(UsbLinkForegroundService.EXTRA_CAR_ADDRESS, address).putExtra(UsbLinkForegroundService.EXTRA_CAR_NAME, name)
     context.startForegroundService(i)
+}
+
+/** 配对码只用这一次，不保存也不写日志。 */
+fun startCarLink(context: Context, car: NearbyDevice, code: String) {
+    context.startForegroundService(Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_CARLINK)
+        .putExtra(UsbLinkForegroundService.EXTRA_CAR_ADDRESS, car.address).putExtra(UsbLinkForegroundService.EXTRA_CAR_NAME, car.name)
+        .putExtra(UsbLinkForegroundService.EXTRA_CAR_CODE, code))
 }

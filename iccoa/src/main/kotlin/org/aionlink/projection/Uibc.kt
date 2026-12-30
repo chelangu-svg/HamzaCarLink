@@ -89,7 +89,7 @@ class UibcServer(
         listener.bind(InetSocketAddress(local, port), 1)
         server = listener
         onStatus("LISTENING")
-        Thread({ run(listener) }, "AionLink-uibc").apply { isDaemon = true; start() }
+        Thread({ run(listener) }, "iccoa-uibc").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1

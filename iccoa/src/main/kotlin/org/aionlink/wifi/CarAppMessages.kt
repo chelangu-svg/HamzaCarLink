@@ -15,8 +15,8 @@ object CarAppMessages {
     const val PRODUCT_ID = 1
     /** Original 48x48 solid colour PNG. */
     const val ICON_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAO0lEQVR42u3OQQ0AAAgEoKtiaYtawBbOBxsBSPW8EiEhISEhISEhISEhISEhISEhISEhISEhISGhu9ACF0X602a+pTEAAAAASUVORK5CYII="
-    private const val LABEL = "AionLink"
-    private const val PACKAGE = "org.aionlink.open"
+    private const val LABEL = "HamzaCarLink"
+    private const val PACKAGE = "io.github.hamzacarlink.app"
     private const val CATEGORY_MEDIA = 1L
     private const val INVOKE_START = 0L
     private const val INVOKE_RESUME = 3L

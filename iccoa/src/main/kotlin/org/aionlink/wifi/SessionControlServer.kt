@@ -109,7 +109,7 @@ class SessionControlServer(
         socket.bind(InetSocketAddress(local, port), 1)
         server = socket
         publish("LISTENING")
-        Thread({ acceptLoop(socket) }, "AionLink-control").apply { isDaemon = true; start() }
+        Thread({ acceptLoop(socket) }, "iccoa-control").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
@@ -126,7 +126,7 @@ class SessionControlServer(
             if (active) {
                 // Samsung r5/f.onConnect: BluetoothMacInfo{op=ADD(0), mac=""} when no adapter address is available.
                 send(output, UCarFrameWriter.flags(1, UCarFrameWriter.FORMAT_PB3, UCarFrameWriter.TYPE_SEND_SYNC), 22, ByteArray(0))
-                Thread({ heartbeatLoop(output) }, "AionLink-control-heartbeat").apply { isDaemon = true; start() }
+                Thread({ heartbeatLoop(output) }, "iccoa-control-heartbeat").apply { isDaemon = true; start() }
             }
             readLoop(DataInputStream(peer.getInputStream()), output)
         } catch (_: java.net.SocketTimeoutException) { if (!closed) publish(if (stage == "CONNECTED") "CAR_SILENT" else "NO_CONNECTION_30S") }

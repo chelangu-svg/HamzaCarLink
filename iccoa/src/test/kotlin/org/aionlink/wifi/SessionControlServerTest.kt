@@ -137,7 +137,7 @@ class SessionControlServerTest {
         assertEquals(18, list.readTag())
         val app = CodedInputStream.newInstance(list.readByteArray())
         assertEquals(8, app.readTag()); assertEquals(CarAppMessages.APP_ID, app.readInt32())
-        assertEquals(18, app.readTag()); assertEquals("AionLink", app.readString())
+        assertEquals(18, app.readTag()); assertEquals("HamzaCarLink", app.readString())
         assertEquals(24, app.readTag()); assertEquals(1, app.readInt32())
         assertTrue(list.isAtEnd)
         val detail = CodedInputStream.newInstance(CarAppMessages.appDetail())

@@ -11,7 +11,7 @@ import dev.caraalink.wireless.RememberedCar
 object AppSettings {
 
     /** 画面送到哪里。有线连接时实际协议以插上的车机为准。 */
-    enum class Output(val title: String) { CARBITLINK("CarBitLink"), ANDROID_AUTO("Android Auto 车机"),
+    enum class Output(val title: String) { AUTO("自动"), CARBITLINK("CarBitLink"), ICCOA("无线 CarLink"), ANDROID_AUTO("Android Auto 车机"),
         CARPLAY_WIRELESS("无线 CarPlay"), CARPLAY_WIRED("有线 CarPlay"), LOCAL("本机显示");
 
         val isCarPlay get() = this == CARPLAY_WIRELESS || this == CARPLAY_WIRED
@@ -163,10 +163,10 @@ object AppSettings {
     fun source(context: Context): SourceId = SourceId.of(prefs(context).getString("source", null))
     fun setSource(context: Context, id: SourceId) = put(context, "source", id.key)
 
-    /** 旧版本只有“是否输出到本机”一个开关，没选过新选项时沿用它。 */
+    /** 没选过时用自动；旧版本留下的“输出到本机”和“无线优先”照旧生效。 */
     fun output(context: Context): Output = prefs(context).let { p ->
         Output.entries.firstOrNull { it.name == p.getString("output", null) }
-            ?: if (p.getBoolean("output_local", false)) Output.LOCAL else Output.CARBITLINK
+            ?: if (p.getBoolean("output_local", false)) Output.LOCAL else if (p.getBoolean("prefer_wireless", false)) Output.CARBITLINK else Output.AUTO
     }
     fun setOutput(context: Context, v: Output) = put(context, "output", v.name)
 

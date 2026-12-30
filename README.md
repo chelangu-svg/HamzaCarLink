@@ -7,7 +7,7 @@
 
 ### 把手机自带的车联，送到更多原厂车机
 
-小米 CarWith、OPPO Car+ 等画面，输出到亿连、Android Auto 或 CarPlay 车机，并用车机触摸操作。
+小米 CarWith、OPPO Car+ 等画面，输出到亿连、CarLink、Android Auto 或 CarPlay 车机，并用车机触摸操作。
 
 [![构建](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml/badge.svg)](https://github.com/chelangu-svg/HamzaCarLink/actions/workflows/android-ci.yml)
 
@@ -40,22 +40,24 @@
 
 | 输出 | 连接 | 说明 |
 |---|---|---|
+| **自动** | 有线、无线 | 默认。插线时自动选亿连、QDLink 或 Android Auto；没插线时在附近找亿连和 CarLink 车机 |
 | **亿连 CarBitLink** | 有线、无线 | 主要支持的方式；识别到 QDLink 车机时自动切换 |
+| **无线 CarLink** | 无线 | 实验。连接支持 ICCOA CarLink 的车机，要输入车机上的六位配对码；不需要 Root |
 | **Android Auto 车机** | 有线 | 实验。不少原厂车机只认谷歌证书，会拒绝连接 |
 | **无线 CarPlay** | 无线 | 实验。需要 Android 12，不需要 Root |
 | **有线 CarPlay** | 有线 | 实验。需要 Root，目前只适配小米 MIX Flip 2 和 OPPO Find N3；还在调试，车机可能连上但没有画面 |
 | **本机显示** | 不用车 | 在手机上预览和操作 |
 
-无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。
+“自动”认不出 CarPlay 车机，要手动选。无线 CarPlay 可以用各品牌手机自带的车联；有线 CarPlay 支持小米 CarWith、OPPO Car+ 和测试画面。
 
-> 有线 CarPlay 的内置组件，以及用 OPPO Car+ 连有线 CarPlay，需要 1.4.6 或更新的版本。每一版的变化见[更新记录](CHANGELOG.md)。
+> “自动”、无线 CarLink 和 OPPO Find N3 的有线 CarPlay，需要 1.5 或更新的版本。每一版的变化见[更新记录](CHANGELOG.md)。
 
 ## 其他功能
 
 - **触摸反控**：点击、长按、滑动、拖动地图，位置不准可以校准。
 - **自动适配**：按车机分辨率输出，画面不拉伸；帧率和码率可调。
 - **断线重连**：插线自动连接，断开后自动恢复。
-- **声音**：亿连走手机到车载的蓝牙，Android Auto 走数据线。
+- **声音**：亿连走手机到车载的蓝牙，Android Auto 走数据线，CarLink 走无线。
 - **应用内更新**：在“关于”页下载新版本，核对签名后再安装。
 - **界面**：液态玻璃风格，支持深色模式和左右滑动切换。
 
@@ -67,7 +69,7 @@
 2. **先在手机上试**：输出协议选“本机显示”，能看到画面并点得动，就说明手机没问题。
 3. **连车**：停车后选择车机支持的输出协议，先用“测试画面”试通，再换成你的车联来源。
 
-分别怎么连：[亿连](docs/使用教程.md#第二步只测车机) · [Android Auto](docs/使用教程.md#可选android-auto-车机实验) · [CarPlay](docs/使用教程.md#可选carplay实验android-12-及以上) · [谷歌地图](docs/使用教程.md#可选谷歌地图需要-root)
+分别怎么连：[亿连](docs/使用教程.md#第二步只测车机) · [CarLink](docs/使用教程.md#可选无线-carlink实验) · [Android Auto](docs/使用教程.md#可选android-auto-车机实验) · [CarPlay](docs/使用教程.md#可选carplay实验android-12-及以上) · [谷歌地图](docs/使用教程.md#可选谷歌地图需要-root)
 
 > [!WARNING]
 > 使用有线 CarPlay 时，**拔线前一定先点“断开连接”**，否则手机可能重启。
@@ -83,7 +85,7 @@
 ## 使用条件
 
 - **手机**：Android 10 及以上，CarPlay 输出需要 Android 12 及以上。
-- **车机**：支持亿连（EasyConnection / CarBitLink）、QDLink、Android Auto 或 CarPlay 中的一种。
+- **车机**：支持亿连（EasyConnection / CarBitLink）、QDLink、ICCOA CarLink、Android Auto 或 CarPlay 中的一种。
 - **Root**：只有谷歌地图和有线 CarPlay 必须要。用途和恢复方法见[权限说明](docs/使用教程.md#5-权限用途与恢复)。
 
 ## 更多文档
@@ -109,4 +111,4 @@
 
 ---
 
-<sub>基于 [AA-Bridge](https://github.com/alimorgaan/AA-Bridge)，Android Auto 输出来自 [AARE](https://github.com/prototux/AARE)，CarPlay 输出来自 [hypercar-wired](https://github.com/wenhelinlu/hypercar-wired) 和 [HyperCar](https://github.com/fw867/hypercar)，并参考了 [HeadLink](https://github.com/headlink-app/headlink) 和 [CarMode](https://github.com/tanzhiping01/CarMode)，详见[署名与来源](NOTICE.md)。采用 [GPL-3.0](LICENSE) 许可。与苹果、谷歌、小米、OPPO、亿连、百度等公司及各车企没有关联。行车时请勿操作手机。</sub>
+<sub>基于 [AA-Bridge](https://github.com/alimorgaan/AA-Bridge)，Android Auto 输出来自 [AARE](https://github.com/prototux/AARE)，CarLink 输出来自 [AionLink Open](https://github.com/codepdbh/aionlink-open)，CarPlay 输出来自 [hypercar-wired](https://github.com/wenhelinlu/hypercar-wired) 和 [HyperCar](https://github.com/fw867/hypercar)，并参考了 [HeadLink](https://github.com/headlink-app/headlink) 和 [CarMode](https://github.com/tanzhiping01/CarMode)，详见[署名与来源](NOTICE.md)。采用 [GPL-3.0](LICENSE) 许可。与苹果、谷歌、小米、OPPO、亿连、百度等公司及各车企没有关联。行车时请勿操作手机。</sub>

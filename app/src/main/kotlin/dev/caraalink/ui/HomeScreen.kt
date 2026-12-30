@@ -37,6 +37,8 @@ data class HomeModel(
     val resolution: String,
     val fps: String,
     val notice: String? = null,
+    /** 已连接时实际使用的协议。 */
+    val protocol: String? = null,
     /** 只有输出是 CarPlay 时才有。 */
     val carPlayInfo: CarPlayInfo? = null,
 )
@@ -74,7 +76,7 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
     val sourceTitle = m.sources.firstOrNull { it.value == m.source }?.label ?: m.source.title
     Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(9.dp).background(if (m.ui.problem) colors.error else colors.primary, CircleShape))
-        Text("$sourceTitle · 输出到 ${m.output.title}", Modifier.padding(start = 9.dp), fontSize = 14.sp, color = colors.onSurfaceVariant)
+        Text("$sourceTitle · ${m.protocol?.let { "输出到 $it" } ?: if (m.output == Output.AUTO) "自动选择协议" else "输出到 ${m.output.title}"}", Modifier.padding(start = 9.dp), fontSize = 14.sp, color = colors.onSurfaceVariant)
     }
     Section {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -116,7 +118,9 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             ChoiceRow("车联来源", null, m.sources, m.source, icon = RowIcon(R.drawable.ic_smartphone, Tile.Navy), onPick = a.onSource)
             RowDivider(true)
             ChoiceRow("输出协议", null, listOf(
+                Choice(Output.AUTO, Output.AUTO.title, "插着线时按车机自动选亿连、QDLink 或 Android Auto；没插线时在附近找亿连和 CarLink 车机。CarPlay 需要手动选"),
                 Choice(Output.CARBITLINK, Output.CARBITLINK.title, "亿连 EasyConnection 车机；识别到 QDLink 车机时自动改用 QDLink"),
+                Choice(Output.ICCOA, Output.ICCOA.title, "实验功能，车机要支持 ICCOA CarLink，连接时输入车机上的六位配对码"),
                 Choice(Output.ANDROID_AUTO, Output.ANDROID_AUTO.title, "实验功能，只支持有线；很多原厂车机只认谷歌证书，可能拒绝连接"),
                 *(if (m.carPlay) arrayOf(
                     Choice(Output.CARPLAY_WIRELESS, Output.CARPLAY_WIRELESS.title, "实验功能，车机要支持无线 CarPlay"),
@@ -127,6 +131,10 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             if (m.carPlayInfo?.model != null) {
                 RowDivider(true)
                 ValueRow("车型", m.carPlayInfo.model, icon = RowIcon(R.drawable.ic_directions_car, Tile.Orange), onClick = a.onModel)
+            }
+            if (m.output == Output.AUTO || m.output == Output.ICCOA) {
+                RowDivider(true)
+                ValueRow("附近的车机", "查找", icon = RowIcon(R.drawable.ic_wifi, Tile.Blue), onClick = a.onPickCar)
             }
             if (m.output == Output.CARBITLINK) {
                 RowDivider(true)

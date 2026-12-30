@@ -12,12 +12,13 @@ internal object WiredComponents {
     /** 附带了适合这个内核的组件时，解到应用目录并返回；没有则返回 null。 */
     fun unpack(context: Context, kernel: String = kernel()): File? {
         val assets = context.assets
-        if (kernel.isEmpty() || assets.list("$ROOT/kernels").orEmpty().none { it == kernel }) return null
+        val module = "$ROOT/kernels/$kernel/carplay_gadget.ko"
+        if (kernel.isEmpty() || runCatching { assets.open(module).close() }.isFailure) return null
         val dir = File(context.filesDir, ROOT)
         dir.deleteRecursively()
         for (part in listOf("scripts", "bin")) assets.list("$ROOT/$part").orEmpty().forEach { copy(context, "$ROOT/$part/$it", File(dir, "$part/$it")) }
         copy(context, "$ROOT/deploy.sh", File(dir, "deploy.sh"))
-        copy(context, "$ROOT/kernels/$kernel/carplay_gadget.ko", File(dir, "modules/carplay_gadget.ko"))
+        copy(context, module, File(dir, "modules/carplay_gadget.ko"))
         return dir
     }
 

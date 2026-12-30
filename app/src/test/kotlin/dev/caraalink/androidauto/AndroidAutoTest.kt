@@ -93,6 +93,8 @@ class AndroidAutoTest {
 
     @Test fun `an old local output setting is carried over`() {
         val c = RuntimeEnvironment.getApplication()
+        assertEquals(AppSettings.Output.AUTO, AppSettings.output(c))
+        AppSettings.setPreferWireless(c, true)
         assertEquals(AppSettings.Output.CARBITLINK, AppSettings.output(c))
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(c).edit().putBoolean("output_local", true).commit()
         assertEquals(AppSettings.Output.LOCAL, AppSettings.output(c))

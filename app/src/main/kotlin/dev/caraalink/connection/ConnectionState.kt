@@ -37,6 +37,8 @@ data class ConnectionSnapshot(
     val target: RememberedCar? = null,
     /** Android Auto's server takes connections but never answers until it is stopped and started. */
     val aaNotResponding: Boolean = false,
+    /** 当前连接实际使用的车机协议，没有连接时为 null。 */
+    val protocol: String? = null,
     /** 画面来源的一行状态，没有会话时为 null。 */
     val sourceStatus: String? = null,
     /** 与车机协商出来的编码尺寸。 */

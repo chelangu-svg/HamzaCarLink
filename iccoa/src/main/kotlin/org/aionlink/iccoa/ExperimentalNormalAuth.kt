@@ -45,7 +45,7 @@ class ExperimentalNormalAuth(pinInput: ByteArray, clientId: ByteArray, model: St
             signer.initSign(auth.private)
             signer.update(agreementPublic); signer.update(nonce)
             return ExperimentalAuthWire.Request(1793, authPublic, ExperimentalAuthCrypto.pinProof(authPublic, nonce, pin!!),
-                agreementPublic, signer.sign(), nonce.copyOf(), id.copyOf(), phoneModel, true, modes, "AionLink Open")
+                agreementPublic, signer.sign(), nonce.copyOf(), id.copyOf(), phoneModel, true, modes, "HamzaCarLink")
         } catch (error: Exception) { close(); throw error }
     }
 

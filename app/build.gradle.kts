@@ -25,8 +25,8 @@ android {
         minSdk = 29
         targetSdk = 34
         // -PtestVersionCode 只用来在本地验证应用内更新
-        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 15
-        versionName = "1.4.7"
+        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 16
+        versionName = "1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
@@ -97,6 +97,7 @@ dependencies {
     implementation(project(":carlife"))
     implementation(project(":aap"))
     implementation(project(":hypercar"))
+    implementation(project(":iccoa"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))

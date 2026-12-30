@@ -11,7 +11,7 @@ class BleBootstrapTest {
     @Test fun ownIdentityAndBandAreEncodedWithoutOemImpersonation() {
         val client = ClientInfo("A1B2C3", "Test \"model\"", "123456", PlatformP2pAddress.fromPlatform("02:11:22:33:44:66"), true)
         val json = JSONObject(String(client.encode()))
-        assertEquals("AionLink Open", json.getString("name"))
+        assertEquals("HamzaCarLink", json.getString("name"))
         assertEquals("Test \"model\"", json.getString("model"))
         assertEquals(1, json.getInt("band")); assertEquals(1001, json.getInt("type"))
         assertFalse(client.toString().contains("123456"))

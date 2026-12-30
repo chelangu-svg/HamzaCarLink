@@ -16,7 +16,7 @@ class ClientInfo(private val id: String, private val model: String, private val 
         require(pin.matches(Regex("[0-9]{6}"))) { "Se requieren seis dígitos" }
     }
     fun encode(): ByteArray = JSONObject().put("id", id).put("model", model)
-        .put("name", "AionLink Open").put("pinCodeOrAuthentication", pin)
+        .put("name", "HamzaCarLink").put("pinCodeOrAuthentication", pin)
         .put("band", if (supports5Ghz) 1 else 0).put("mac", p2pMac).put("type", 1001)
         .toString().toByteArray(Charsets.UTF_8).also { require(it.size <= 512) { "ClientInfo excede el límite GATT" } }
     override fun toString() = "ClientInfo(redacted)"
