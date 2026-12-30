@@ -17,6 +17,8 @@ use std::time::Duration;
 #[cfg(unix)]
 use crate::configfs;
 #[cfg(unix)]
+use crate::discover::Prober;
+#[cfg(unix)]
 use crate::ipc::{self, msg, Frame};
 #[cfg(unix)]
 use crate::net;
@@ -88,14 +90,16 @@ pub fn format_state_event(
     detail: &str,
     ncm_ifname: &str,
     car_ipv6: &str,
+    car_port: u16,
     iap2_ready: bool,
 ) -> String {
     format!(
-        "{{\"state\":\"{}\",\"detail\":\"{}\",\"ncm_ifname\":\"{}\",\"car_ipv6\":\"{}\",\"iap2_ready\":{}}}",
+        "{{\"state\":\"{}\",\"detail\":\"{}\",\"ncm_ifname\":\"{}\",\"car_ipv6\":\"{}\",\"car_port\":{},\"iap2_ready\":{}}}",
         json_escape(state),
         json_escape(detail),
         json_escape(ncm_ifname),
         json_escape(car_ipv6),
+        car_port,
         iap2_ready
     )
 }
@@ -107,6 +111,7 @@ struct SessionState {
     stop: Arc<AtomicBool>,
     ncm_ifname: String,
     car_ipv6: String,
+    car_port: u16,
     iap2: Option<Arc<UsbfsIap2>>,
     prev_usb_config: String,
 }
@@ -120,6 +125,7 @@ impl Default for SessionState {
             stop: Arc::new(AtomicBool::new(false)),
             ncm_ifname: String::new(),
             car_ipv6: String::new(),
+            car_port: 0,
             iap2: None,
             prev_usb_config: "adb".to_string(),
         }
@@ -133,6 +139,7 @@ fn send_state(client: &UnixStream, send_lock: &Mutex<()>, state: &str, detail: &
         detail,
         &sess.ncm_ifname,
         &sess.car_ipv6,
+        sess.car_port,
         sess.iap2.is_some(),
     );
     let _g = send_lock.lock().unwrap();
@@ -294,14 +301,21 @@ fn spawn_session_workers(
     // 2. Host enumeration watcher (iAP2 usbfs + CDC NCM interface discovery).
     thread::spawn(move || {
         let mut iap2_started = false;
+        let mut prober: Option<Prober> = None;
         while !stop.load(Ordering::Relaxed) {
             // Track CDC NCM network interface, policy route, and car peer fe80:: address
             let ifaces = net::list_usb_ifaces();
             if let Some(iface) = ifaces.first() {
                 net::ensure_ipv6_policy_route(&iface.name);
-                let peer_v6 = net::find_peer_ipv6(&iface.name).unwrap_or_default();
+                // HamzaCarLink: ask instead of waiting for the car to show up in the neighbor table.
+                let old = prober.take();
+                let p = prober.insert(Prober::for_iface(old, &iface.name));
+                p.step();
+                let (heard, port, report) = (p.peer_host(), p.port, p.report());
+                let peer_v6 = heard.or_else(|| net::find_peer_ipv6(&iface.name)).unwrap_or_default();
                 let mut sess = session.lock().unwrap();
-                if sess.ncm_ifname != iface.name || sess.car_ipv6 != peer_v6 {
+                if sess.ncm_ifname != iface.name || sess.car_ipv6 != peer_v6 || sess.car_port != port {
+                    sess.car_port = port;
                     sess.ncm_ifname = iface.name.clone();
                     sess.car_ipv6 = peer_v6;
                     let st = if sess.iap2.is_some() {
@@ -309,7 +323,13 @@ fn spawn_session_workers(
                     } else {
                         "role_switching"
                     };
+                    eprintln!("ncm {} peer={} port={}", sess.ncm_ifname, sess.car_ipv6, sess.car_port);
                     send_state(&client, &send_lock, st, "ncm interface updated", &sess);
+                }
+                if let Some(report) = report {
+                    eprintln!("{report}");
+                    let st = if sess.iap2.is_some() { "connected" } else { "role_switching" };
+                    send_state(&client, &send_lock, st, &report, &sess);
                 }
             }
 
@@ -456,6 +476,7 @@ fn handle_client(stream: UnixStream) {
                     sess.iap2 = None;
                     sess.ncm_ifname.clear();
                     sess.car_ipv6.clear();
+                    sess.car_port = 0;
                     sess.prev_usb_config.clone()
                 };
                 let _ = configfs::restore_default_usb(&prev, configfs::DEFAULT_UDC);
@@ -620,10 +641,10 @@ mod tests {
 
     #[test]
     fn formats_state_event_json() {
-        let ev = format_state_event("connected", "ok \"iap2\"", "usb0", "fe80::1%usb0", true);
+        let ev = format_state_event("connected", "ok \"iap2\"", "usb0", "fe80::1%usb0", 7000, true);
         assert_eq!(
             ev,
-            r#"{"state":"connected","detail":"ok \"iap2\"","ncm_ifname":"usb0","car_ipv6":"fe80::1%usb0","iap2_ready":true}"#
+            r#"{"state":"connected","detail":"ok \"iap2\"","ncm_ifname":"usb0","car_ipv6":"fe80::1%usb0","car_port":7000,"iap2_ready":true}"#
         );
     }
 }

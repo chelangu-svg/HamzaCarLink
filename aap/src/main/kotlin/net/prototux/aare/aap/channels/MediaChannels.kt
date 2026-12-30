@@ -269,11 +269,15 @@ abstract class MediaSinkChannel(service: Service, name: String, private val code
      * back while the window is full instead of offering them to [noteAttempt].
      */
     protected fun giveUpOnAcks(fullSinceNs: Long): Boolean {
-        val now = System.nanoTime()
-        // Both, as the last ack may be long gone when a still picture starts moving and fills the window.
-        if (minOf(now - fullSinceNs, now - lastAckNs) / 1_000_000 < ackStallMs) return false
+        if (!stalledSince(fullSinceNs)) return false
         stopWaitingForAcks()
         return true
+    }
+
+    protected fun stalledSince(fullSinceNs: Long): Boolean {
+        val now = System.nanoTime()
+        // Both, as the last ack may be long gone when a still picture starts moving and fills the window.
+        return minOf(now - fullSinceNs, now - lastAckNs) / 1_000_000 >= ackStallMs
     }
 
     /** Whether the in-flight window has room for one more message. */
@@ -545,6 +549,9 @@ class VideoChannel(
             focusHeard = true
             changed = projected != focused
             focused = projected
+            // HamzaCarLink: some cars repeat "projected" several times in a row. Restating the codec
+            // config in a running stream made a Desay SV unit stop decoding within half a second.
+            if (projected && !changed && started && !startedUnanswered) return true
             if (projected) {
                 // The fallback started this stream before the car said anything; now that it hands
                 // over its screen, give it a START after its focus, as [startOnFocus] is there for.
@@ -644,8 +651,33 @@ class VideoChannel(
         when {
             canSend() -> windowFullSinceNs = 0
             windowFullSinceNs == 0L -> windowFullSinceNs = System.nanoTime()
+            restarts < MAX_RESTARTS && streamAcks > 0 && stalledSince(windowFullSinceNs) -> {
+                // HamzaCarLink: the car took frames and then stopped: its decoder is stuck. Flooding it
+                // blocks the whole USB link, so give it a fresh stream first.
+                restarts++
+                windowFullSinceNs = 0
+                session.log.i("$name: no ack for $ackStallMs ms, restarting the stream ($restarts/$MAX_RESTARTS)")
+                session.schedule({ restartStream() }, 0, TimeUnit.MILLISECONDS)
+            }
             giveUpOnAcks(windowFullSinceNs) -> session.log.i("$name: no ack for $ackStallMs ms with $maxUnacked in flight, no longer waiting for them")
         }
+    }
+
+    private var restarts = 0
+
+    private fun restartStream() {
+        synchronized(startLock) {
+            if (!started || !focused) return
+            stopStream()
+            startStream(startIndex)
+            synchronized(lock) {
+                needKeyFrame = true
+                sentAt.clear()
+                while (pending.isNotEmpty()) pending.removeFirst().let { it.recycle(it.buf) }
+            }
+            codecConfig?.let { sendCodecConfigData(it, 0, it.size, Priority.VIDEO) }
+        }
+        listener.onKeyFrameNeeded()
     }
 
     override fun onAcked() {
@@ -688,6 +720,7 @@ class VideoChannel(
     companion object {
         /** About a quarter second at 30 fps: more than that and we're just adding latency. */
         const val MAX_PENDING = 8
+        const val MAX_RESTARTS = 2
         /** How long a WAIT Config waits for a READY one before the stream starts anyway. */
         const val WAIT_CONFIG_START_MS = 500L
         /** The longest a UI config reply waits for a frame with the new layout. */

@@ -224,6 +224,9 @@ if ! pidof io.github.hamzacarlink.app >/dev/null 2>&1; then
   sleep 1.5
 fi
 
+# HamzaCarLink 增加：连接期间暂时不让系统省电机制冻结应用；到时自动失效，不改系统设置。
+cmd deviceidle tempwhitelist -d 43200000 io.github.hamzacarlink.app >/dev/null 2>&1 || true
+
 echo "[m4] triggering HamzaCarLink wired session (profile=$PROFILE mode=$MODE audio=$AUDIO tone=$TONE)..."
 am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbReceiver \
   -a io.github.hypercar.START_WIRED_USB \

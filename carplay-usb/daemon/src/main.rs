@@ -10,6 +10,7 @@
 
 mod configfs;
 mod daemon;
+mod discover;
 mod ipc;
 mod net;
 mod usbfs;
@@ -26,6 +27,7 @@ fn print_usage() {
            carplay-usbd role-host\n\
            carplay-usbd iap2-detect\n\
            carplay-usbd restore [config] [udc]\n\
+           carplay-usbd discover <ifname>\n\
            carplay-usbd daemon [socket_path]",
         env!("CARGO_PKG_VERSION")
     );
@@ -136,6 +138,21 @@ fn main() {
     let result = match cmd {
         "probe" => {
             cmd_probe();
+            Ok(())
+        }
+        "discover" => {
+            let ifname = args.get(2).map(String::as_str).unwrap_or("usb0");
+            let mut p = discover::Prober::for_iface(None, ifname);
+            for _ in 0..80 {
+                p.step();
+                if let Some(r) = p.report() {
+                    println!("{r}");
+                }
+                if p.port != 0 {
+                    break;
+                }
+            }
+            println!("peer={:?} port={}", p.peer_host(), p.port);
             Ok(())
         }
         "watch-gadget" => {

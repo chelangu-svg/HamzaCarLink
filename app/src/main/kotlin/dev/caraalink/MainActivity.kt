@@ -281,6 +281,8 @@ class MainActivity : ComponentActivity() {
     private fun startOnAttach(intent: Intent?, recreated: Boolean = false) {
         if (intent?.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        // 有线 CarPlay 要独占这根线，不能同时再开一路 Android Auto 或亿连。
+        if (AppSettings.output(this) == Output.CARPLAY_WIRED) return
         if (isRepeatedAttach(recreated || fromRecents, ConnectionStateHolder.snapshot)) return
         @Suppress("DEPRECATION")
         val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY) ?: return

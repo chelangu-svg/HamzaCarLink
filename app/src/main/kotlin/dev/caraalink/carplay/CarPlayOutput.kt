@@ -4,9 +4,11 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceId
@@ -52,6 +54,8 @@ object CarPlayOutput {
             CarPlayControl.needs(activity).filter { it != CarPlayControl.Need.OVERLAY }.takeIf { it.isNotEmpty() }
                 ?.let { missing -> return "请先准备好：" + missing.joinToString("、") { it.title } }
         }
+        // 同一根线上正在跑的亿连或 Android Auto 先停掉。
+        if (wired) activity.stopService(Intent(activity, UsbLinkForegroundService::class.java))
         CarPlayControl.connect(activity, wired, source == SourceId.TEST_PATTERN, host)
         return null
     }

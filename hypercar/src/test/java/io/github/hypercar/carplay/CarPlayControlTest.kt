@@ -32,6 +32,20 @@ class CarPlayControlTest {
         assertFalse(io.github.hypercar.wired.WiredUsbController.startError(5, "").second)
     }
 
+    @Test fun `the port the car announces is tried first`() {
+        assertEquals(listOf(5000, 7000), WiredUsbController.airPlayPorts(0))
+        assertEquals(listOf(7000, 5000), WiredUsbController.airPlayPorts(7000))
+        assertEquals(listOf(7100, 5000, 7000), WiredUsbController.airPlayPorts(7100))
+    }
+
+    @Test fun `the keep alive service ends only with the session`() {
+        assertFalse(WiredState(busy = true, stage = Stage.STARTING).ended)
+        assertFalse(WiredState(stage = Stage.WAITING_CAR).ended)
+        assertFalse(WiredState(running = true, stage = Stage.STREAMING).ended)
+        assertTrue(WiredState(stage = Stage.FAILED, mustStop = true).ended)
+        assertTrue(WiredState().ended)
+    }
+
     @Test fun `timeout says which side did not answer`() {
         val reason = io.github.hypercar.wired.WiredUsbController::timeoutReason
         assertTrue(reason(true) != reason(false))

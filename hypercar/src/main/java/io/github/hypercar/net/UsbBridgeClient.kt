@@ -32,6 +32,8 @@ class UsbBridgeClient(
         val detail: String = "",
         val ncmIfname: String = "",
         val carIpv6: String = "",
+        /** 车机自己公布的投屏端口，0 表示没有公布。 */
+        val carPort: Int = 0,
         val iap2Ready: Boolean = false,
     )
 
@@ -190,6 +192,7 @@ class UsbBridgeClient(
                             detail = json.optString("detail", ""),
                             ncmIfname = json.optString("ncm_ifname", ""),
                             carIpv6 = json.optString("car_ipv6", ""),
+                            carPort = json.optInt("car_port", 0),
                             iap2Ready = json.optBoolean("iap2_ready", false),
                         )
                         state = snap

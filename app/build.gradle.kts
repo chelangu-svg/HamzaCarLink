@@ -25,14 +25,15 @@ android {
         minSdk = 29
         targetSdk = 34
         // -PtestVersionCode 只用来在本地验证应用内更新
-        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 11
-        versionName = "1.4.3"
+        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 12
+        versionName = "1.4.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 
     // 端到端测试借用 :aap 自带的模拟车机。
+    sourceSets["test"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
     sourceSets["androidTest"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
 
     buildFeatures {

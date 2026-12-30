@@ -1,5 +1,13 @@
 # 更新记录
 
+## [1.4.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.4)
+
+- 有线 CarPlay：通过车机认证后，主动查找车机的投屏网络和端口，不再依赖 Shizuku
+- 有线 CarPlay：连接期间在通知栏保持运行，避免应用被系统冻结后车机断开
+- 选了有线 CarPlay 时，插线不会再自动启动 Android Auto
+- Android Auto：修正车机重复通知“显示画面”时的处理；画面卡住时会重新开始送画面，不再一直占满数据线
+- Android Auto：连接失败的提示改成能照着做的中文
+
 ## [1.4.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.3)
 
 - 有线 CarPlay：切换后如果手机系统把 USB 角色抢回去，会重新切换；连不上时首页说明断在哪一步，日志里带上 USB 的详细记录

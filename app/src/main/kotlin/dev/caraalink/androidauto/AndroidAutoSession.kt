@@ -122,7 +122,7 @@ class AndroidAutoSession(
         val services = response.channelsList
         return buildList {
             services.firstOrNull { it.hasMediaSinkService() && it.mediaSinkService.videoConfigsCount > 0 }
-                ?.let { s -> add(VideoChannel(s, videoListener).also { video = it }) }
+                ?.let { s -> add(VideoChannel(s, videoListener, startOnFocus = true).also { video = it }) }
             services.filter { it.hasMediaSinkService() && it.mediaSinkService.audioConfigsCount > 0 &&
                 it.mediaSinkService.audioType in listOf(AudioStreamType.AUDIO_STREAM_MEDIA, AudioStreamType.AUDIO_STREAM_GUIDANCE) }
                 .forEach { s -> add(AudioChannel(s).also(out::attach)) }
@@ -136,14 +136,21 @@ class AndroidAutoSession(
         }.also { if (video == null) logger.log("this head unit offers no video channel") }
     }
 
-    override fun onRunning(session: AapSession) = logger.log("running, head unit protocol ${session.headUnitVersion}")
+    override fun onRunning(session: AapSession) {
+        logger.log("running, head unit protocol ${session.headUnitVersion}")
+        // 画面等车机交出屏幕后再开始送。有的车一直不表态，就再请求一次，然后直接开始。
+        main.postDelayed({ if (!released && video?.focusHeard == false) video?.requestProjectedFocus() }, 2_000)
+        main.postDelayed({
+            if (!released && video?.assumeProjectedIfUnanswered() == true) logger.log("no focus answer, video started anyway")
+        }, 4_000)
+    }
 
     override fun onClosed(session: AapSession, reason: String, error: Throwable?) {
         logger.log("closed during ${session.closedDuring}: $reason ${error ?: ""} | ${video?.closingReport ?: "no video"}")
         val refused = session.certificateRefusal != null
         release()
         if (refused || error != null) {
-            val shown = if (refused) CERTIFICATE_REFUSED else reason
+            val shown = if (refused) CERTIFICATE_REFUSED else explain(reason)
             ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = shown) }
         }
         // 证书被拒绝时重试没有意义；其它异常交给服务按断线处理。
@@ -257,6 +264,14 @@ class AndroidAutoSession(
     companion object {
         private const val HEADROOM = 10
         const val CERTIFICATE_REFUSED = "车机不接受手机的 Android Auto 证书。多数原厂车机只认谷歌的证书；如果你有证书，可以在 设置 → Android Auto 证书 里导入。"
+
+        /** 协议层的英文原因换成用户能照着做的话；原文在日志里。 */
+        internal fun explain(reason: String) = when {
+            "no version request" in reason || "no service discovery" in reason -> "车机没有回应。请拔下数据线，等几秒再插上"
+            "silent" in reason -> "车机停止了回应。请重新插拔数据线"
+            "read failed" in reason || "write failed" in reason -> "和车机的 USB 连接断了"
+            else -> "连接意外结束，请重新插拔数据线"
+        }
 
         private val MODELS = setOf("Android Auto", "Android Open Automotive Protocol")
 

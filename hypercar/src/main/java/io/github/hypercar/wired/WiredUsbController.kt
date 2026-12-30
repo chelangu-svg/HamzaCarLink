@@ -22,7 +22,6 @@ import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
 import io.github.hypercar.settings.VideoEncodingPlan
-import io.github.hypercar.shizuku.ShizukuTools
 import io.github.hypercar.spike.SpikeCaster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,7 +68,13 @@ object WiredUsbController {
         val mode: String = "ui",
         val audioEnabled: Boolean = true,
         val toneEnabled: Boolean = false,
-    )
+    ) {
+        /** 会话已经结束，不需要再保活。 */
+        val ended get() = !running && !busy && (stage == Stage.IDLE || stage == Stage.FAILED)
+    }
+
+    /** 车机公布了端口就先试它，再试两个常见的。 */
+    internal fun airPlayPorts(announced: Int): List<Int> = (listOf(announced) + listOf(5000, 7000)).filter { it > 0 }.distinct()
 
     enum class Stage { IDLE, STARTING, WAITING_CAR, HANDSHAKE, CONNECTED, STREAMING, STOPPING, FAILED }
 
@@ -85,6 +90,8 @@ object WiredUsbController {
     /** 车机是否已经要求手机切换成 CarPlay。 */
     @Volatile private var switchRequested = false
     @Volatile private var coreStarted = false
+    /** 两条探测线程不能同时启动投屏。 */
+    private val airPlayLock = Any()
     @Volatile private var carWithPrepared = false
     @Volatile private var carWithLaunched = false
     @Volatile private var activeVideoMode: String = "test"
@@ -360,6 +367,8 @@ object WiredUsbController {
         val error = when {
             line.startsWith("timed out waiting for iAP2") -> timeoutReason(switchRequested)
             line.startsWith("aborted before iAP2") -> "USB 连接中断，请重新插线后再试"
+            line.startsWith("gave up: car network") -> "车机认可了手机，但没有找到它的投屏网络。请导出日志"
+            line.startsWith("gave up: car refused") -> "找到了车机，但它没有接受投屏。请导出日志"
             line.startsWith("CarWith launch failed") -> "打不开小米 CarWith，请先确认它在手机上能正常使用"
             else -> null
         }
@@ -393,6 +402,7 @@ object WiredUsbController {
             audioEnabled = audio,
             toneEnabled = tone,
         )
+        WiredSessionService.start(appCtx)
         Thread({
             try {
                 val cmd = WiredComponents.startCommand(WiredComponents.unpack(appCtx),
@@ -480,7 +490,7 @@ object WiredUsbController {
         val client = UsbBridgeClient(socketPath = socketPath, log = ::log)
         bridge = client
         client.onState = { snap ->
-            log("bridge state=${snap.state} iap2Ready=${snap.iap2Ready} ncm=${snap.ncmIfname} v6=${snap.carIpv6} detail=${snap.detail}")
+            log("bridge state=${snap.state} iap2Ready=${snap.iap2Ready} ncm=${snap.ncmIfname} v6=${snap.carIpv6} port=${snap.carPort} detail=${snap.detail}")
         }
         switchRequested = false
         client.onEp0VendorEvent = { ev ->
@@ -544,7 +554,7 @@ object WiredUsbController {
                                 if (coreStarted || !running.get()) break
                                 val peerV6 = client.state.carIpv6
                                 if (peerV6.isNotBlank()) {
-                                    for (port in intArrayOf(5000, 7000)) {
+                                    for (port in airPlayPorts(client.state.carPort)) {
                                         if (coreStarted || !running.get()) break
                                         log("probing wired AirPlay peer $peerV6:$port")
                                         maybeStartAirPlayAt(context, client, peerV6, port, profileId)
@@ -552,17 +562,6 @@ object WiredUsbController {
                                 } else if (tries % 2 == 0) {
                                     val ncm = client.state.ncmIfname
                                     log("waiting NCM IPv6 peer (ncm=$ncm)")
-                                    if (ncm.isNotBlank() && ShizukuTools.isReady) {
-                                        runCatching {
-                                            kotlinx.coroutines.runBlocking {
-                                                val cmd = "ip -6 rule del pref 10500 2>/dev/null || true; " +
-                                                    "ping6 -c 1 -W 1 ff02::1%$ncm >/dev/null 2>&1 || true; " +
-                                                    "TBL=\$((\$(cat /sys/class/net/$ncm/ifindex) + 1000)); " +
-                                                    "ip -6 rule add oif $ncm lookup \$TBL pref 10500 2>/dev/null || true"
-                                                ShizukuTools.exec(cmd, 3_000L)
-                                            }
-                                        }
-                                    }
                                 }
                                 tries++
                             }
@@ -587,11 +586,12 @@ object WiredUsbController {
             // offered (e.g. Peugeot 308 RCC wired AirTunes/210.81 on port 5000), probe the
             // discovered CDC NCM IPv6 neighbor directly.
             var nextProbeAt = 0L
+            val giveUpAt = System.currentTimeMillis() + 90_000L
             while (running.get() && client.isConnected && link.isAlive) {
                 if (!coreStarted && System.currentTimeMillis() >= nextProbeAt) {
                     val peerV6 = client.state.carIpv6
                     if (peerV6.isNotBlank()) {
-                        for (port in intArrayOf(5000, 7000)) {
+                        for (port in airPlayPorts(client.state.carPort)) {
                             if (coreStarted || !running.get()) break
                             log("probing wired AirPlay peer $peerV6:$port")
                             maybeStartAirPlayAt(context, client, peerV6, port, profileId)
@@ -600,6 +600,10 @@ object WiredUsbController {
                         log("waiting NCM IPv6 peer (ncm=${client.state.ncmIfname})")
                     }
                     nextProbeAt = System.currentTimeMillis() + 2000L
+                    if (!coreStarted && System.currentTimeMillis() > giveUpAt) {
+                        log(if (client.state.carIpv6.isBlank()) "gave up: car network not found" else "gave up: car refused AirPlay")
+                        return
+                    }
                 }
                 Thread.sleep(500L)
             }
@@ -640,7 +644,7 @@ object WiredUsbController {
         scopedHost: String,
         port: Int,
         profileId: String,
-    ) {
+    ) = synchronized(airPlayLock) {
         if (coreStarted || !running.get()) return
         log("opening AirPlay TCP control FD via carplay-usbd -> $scopedHost:$port")
         val fd = client.openTcpFd(scopedHost, port, 3000)
@@ -886,21 +890,20 @@ object WiredUsbController {
         val appCtx = context.applicationContext
         Thread({
             try {
-                val res = if (ShizukuTools.isReady) {
-                    runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            ShizukuTools.exec("am start -n $CARWITH_COMPONENT", 8_000L)
-                        }
-                    }.getOrNull()
-                } else null
-                if (res?.ok == true) {
-                    log("CarWith launched via root shell: exit=0")
+                // 应用不在前台时系统会拦下普通启动；有线模式本来就有 Root，用它来打开。
+                val opened = runCatching {
+                    val p = ProcessBuilder("su", "-c", "am start -n $CARWITH_COMPONENT").redirectErrorStream(true).start()
+                    p.waitFor(8L, TimeUnit.SECONDS) && p.exitValue() == 0 &&
+                        !p.inputStream.bufferedReader().readText().contains("Error")
+                }.getOrDefault(false)
+                if (opened) {
+                    log("CarWith launched via root shell")
                 } else {
                     val intent = android.content.Intent()
                         .setComponent(android.content.ComponentName("com.miui.carlink", "com.miui.carlink.castfwk.usb.CarlifeAdbActivity"))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     appCtx.startActivity(intent)
-                    log("CarWith launched via startActivity fallback (shell=${res?.code})")
+                    log("CarWith launched via startActivity fallback")
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "CarWith launch failed: ${t.message}", t)
