@@ -53,7 +53,7 @@ jobs:
 
       - name: CarPlay native core
         run: |
-          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018 ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018 CMAKE_GENERATOR=Ninja
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018 ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018 CMAKE_GENERATOR=Ninja CMAKE_POLICY_VERSION_MINIMUM=3.5
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
           sudo apt-get install -y ninja-build
           rustup target add aarch64-linux-android
