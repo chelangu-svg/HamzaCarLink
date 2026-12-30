@@ -33,9 +33,7 @@ fun AboutScreen() = Page("关于", "HamzaCarLink ${BuildConfig.VERSION_NAME}") {
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     if (UpdateCheck.repo.isNotBlank()) Section("更新") { UpdateRow(::open) }
     Section {
-        ValueRow("开源许可", "查看", "GPL-3.0 自由软件，不提供任何担保", RowIcon(R.drawable.ic_info, Tile.Blue)) {
-            open(if (UpdateCheck.repo.isBlank()) "https://www.gnu.org/licenses/gpl-3.0.html" else "https://github.com/${UpdateCheck.repo}/blob/main/NOTICE.md")
-        }
+        ValueRow("许可", "GPL-3.0", "自由软件，不提供任何担保", RowIcon(R.drawable.ic_info, Tile.Blue))
     }
     Text(
         "本应用与小米、亿连、百度等公司没有关联，相关名称只用来说明兼容对象。画面和触摸只在手机与车机之间传输，应用不含统计和上报；只有点“检查更新”和“更新”时才会访问 GitHub。\n\n行车时请勿操作手机。",

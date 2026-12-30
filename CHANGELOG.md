@@ -1,8 +1,8 @@
 # 更新记录
 
-## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
+## [1.3.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3.1)
 
-- “关于”页更简洁：去掉项目列表，只留检查更新和开源许可
+- “关于”页更简洁：去掉项目列表，只留检查更新和许可
 
 ## [1.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3)
 

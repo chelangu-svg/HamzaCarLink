@@ -11,6 +11,7 @@ class UpdateCheckTest {
         assertTrue(UpdateCheck.isNewer("1.2", "1.1"))
         assertTrue(UpdateCheck.isNewer("1.10", "1.9"))
         assertTrue(UpdateCheck.isNewer("1.1.1", "1.1"))
+        assertTrue(UpdateCheck.isNewer("v1.3.1", "1.3"))
         assertFalse(UpdateCheck.isNewer("1.1", "1.1"))
         assertFalse(UpdateCheck.isNewer("v1.1.0", "1.1"))
         assertFalse(UpdateCheck.isNewer("1.0", "1.1"))
