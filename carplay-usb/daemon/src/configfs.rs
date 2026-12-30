@@ -103,6 +103,50 @@ pub fn switch_role_host() -> io::Result<&'static str> {
     ))
 }
 
+/// Current role as reported by the controller, e.g. `host`, `device` or `none`.
+pub fn current_role() -> String {
+    read_trimmed(SSUSB_ROLE_PATH)
+        .or_else(|_| read_trimmed(SSUSB_MODE_PATH))
+        .unwrap_or_default()
+}
+
+/// One-line view of the USB controller, for the diagnostic log.
+pub fn usb_status() -> String {
+    let get = |p: &str| read_trimmed(p).unwrap_or_else(|_| "?".into());
+    let mut devices = Vec::new();
+    if let Ok(dir) = fs::read_dir("/sys/bus/usb/devices") {
+        for e in dir.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            let hex = |f: &str| read_trimmed(p.join(f)).unwrap_or_default();
+            if p.join("idVendor").exists() {
+                devices.push(format!("{name}={}:{}/cfg{}", hex("idVendor"), hex("idProduct"), hex("bConfigurationValue")));
+            } else if p.join("bInterfaceClass").exists() {
+                devices.push(format!("{name}={}/{}/{}", hex("bInterfaceClass"), hex("bInterfaceSubClass"), hex("bInterfaceProtocol")));
+            }
+        }
+    }
+    devices.sort();
+    format!(
+        "role={} mode={} data={} power={} devices=[{}]",
+        get(SSUSB_ROLE_PATH), get(SSUSB_MODE_PATH), get(TYPEC_DATA_ROLE_PATH), get(TYPEC_POWER_ROLE_PATH),
+        devices.join(" ")
+    )
+}
+
+/// Recent kernel lines about USB, newest last. Serial numbers are left out.
+pub fn usb_kernel_log(max: usize) -> Vec<String> {
+    let Ok(out) = std::process::Command::new("dmesg").output() else { return Vec::new() };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<String> = text.lines().filter(|l| is_usb_line(l)).map(|l| l.chars().take(220).collect()).collect();
+    lines[lines.len().saturating_sub(max)..].to_vec()
+}
+
+fn is_usb_line(line: &str) -> bool {
+    let l = line.to_ascii_lowercase();
+    !l.contains("serialnumber") && ["dwc3", "usb", "xhci", "typec", "ucsi", "cdc_ncm", "carplay"].iter().any(|k| l.contains(k))
+}
+
 /// Unloads `carplay_gadget.ko` if present so `dwc3_msm`'s `entry_dwc3_gadget_pullup`
 /// kretprobe cannot dereference a stale state pointer during `HOST -> NONE` transitions.
 /// Returns `true` when `/sys/module/carplay_gadget` is absent after cleanup.
@@ -150,4 +194,16 @@ pub fn restore_default_usb(prev_config: &str, udc: &str) -> io::Result<()> {
         .or_else(|| getprop("persist.sys.usb.config").filter(usable))
         .unwrap_or_else(|| "mtp".to_string());
     setprop("sys.usb.config", &cfg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kernel_filter_keeps_usb_and_drops_serials() {
+        assert!(is_usb_line("[1.0] msm-dwc3 a600000.ssusb: host"));
+        assert!(!is_usb_line("[1.0] usb 1-1: SerialNumber: ABC"));
+        assert!(!is_usb_line("[1.0] wlan: scan"));
+    }
 }

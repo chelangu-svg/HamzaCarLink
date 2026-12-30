@@ -1,5 +1,9 @@
 # 更新记录
 
+## [1.4.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.3)
+
+- 有线 CarPlay：切换后如果手机系统把 USB 角色抢回去，会重新切换；连不上时首页说明断在哪一步，日志里带上 USB 的详细记录
+
 ## [1.4.2](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.2)
 
 - 有线 CarPlay 的 Root 组件放进应用，不用再刷模块、不用重启；目前适配小米 MIX Flip 2（内核 6.6.118）

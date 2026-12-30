@@ -18,6 +18,10 @@ echo "[m4-stop] stopping HamzaCarLink wired session..."
 am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbReceiver -a io.github.hypercar.STOP_WIRED_USB >/dev/null 2>&1 || true
 sleep 0.5
 
+# 恢复 USB 之前先留一份内核的 USB 记录，方便排查。
+echo "--- kernel usb"
+dmesg 2>/dev/null | grep -iE "dwc3|usb|xhci|typec|ucsi|cdc_ncm|carplay" | grep -vi serialnumber | tail -n 80 | cut -c1-200
+
 echo "[m4-stop] stopping carplay-usbd & audio helper..."
 pkill -f "carplay-usbd watch-gadget" 2>/dev/null || true
 pkill -f "carplay-usbd daemon" 2>/dev/null || true

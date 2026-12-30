@@ -82,6 +82,8 @@ object WiredUsbController {
     @Volatile private var worker: Thread? = null
     @Volatile private var bridge: UsbBridgeClient? = null
     @Volatile private var channel: UsbIap2LinkChannel? = null
+    /** 车机是否已经要求手机切换成 CarPlay。 */
+    @Volatile private var switchRequested = false
     @Volatile private var coreStarted = false
     @Volatile private var carWithPrepared = false
     @Volatile private var carWithLaunched = false
@@ -356,7 +358,7 @@ object WiredUsbController {
             else -> null
         }
         val error = when {
-            line.startsWith("timed out waiting for iAP2") -> "车机没有响应。请确认车机支持有线 CarPlay，重新插线后再试"
+            line.startsWith("timed out waiting for iAP2") -> timeoutReason(switchRequested)
             line.startsWith("aborted before iAP2") -> "USB 连接中断，请重新插线后再试"
             line.startsWith("CarWith launch failed") -> "打不开小米 CarWith，请先确认它在手机上能正常使用"
             else -> null
@@ -424,6 +426,10 @@ object WiredUsbController {
     private fun failStart(reason: String, mustStop: Boolean = false) =
         _state.update { it.copy(busy = false, running = false, stage = Stage.FAILED, error = reason, mustStop = mustStop) }
 
+    internal fun timeoutReason(switched: Boolean) =
+        if (switched) "车机认出了手机，但切换到 CarPlay 后没有接上。请导出日志"
+        else "车机没有要求切换到 CarPlay。请在车机上打开 CarPlay，或重新插线再试"
+
     /** 失败原因，以及内核组件是否可能已经加载（加载了就必须先断开再拔线）。 */
     internal fun startError(code: Int, output: String): Pair<String, Boolean> = when {
         code == 4 || output.contains("缺少 /data/local/tmp") -> "有线 CarPlay 还没有适配这台手机的系统内核（${WiredComponents.kernel()}）" to false
@@ -476,7 +482,9 @@ object WiredUsbController {
         client.onState = { snap ->
             log("bridge state=${snap.state} iap2Ready=${snap.iap2Ready} ncm=${snap.ncmIfname} v6=${snap.carIpv6} detail=${snap.detail}")
         }
+        switchRequested = false
         client.onEp0VendorEvent = { ev ->
+            if ("role_switch_req" in ev) switchRequested = true
             log("ep0 event: $ev")
         }
 

@@ -32,6 +32,11 @@ class CarPlayControlTest {
         assertFalse(io.github.hypercar.wired.WiredUsbController.startError(5, "").second)
     }
 
+    @Test fun `timeout says which side did not answer`() {
+        val reason = io.github.hypercar.wired.WiredUsbController::timeoutReason
+        assertTrue(reason(true) != reason(false))
+    }
+
     @Test fun `bundled components are deployed before starting, otherwise installed ones are used`() {
         val cmd = io.github.hypercar.wired.WiredComponents.startCommand(java.io.File("/x/wired"), "A=1")
         assertTrue(cmd.indexOf("deploy.sh") in 0 until cmd.indexOf("A=1 sh /data/local/tmp/m4-start.sh"))

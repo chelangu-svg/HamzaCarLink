@@ -149,6 +149,57 @@ fn send_fd_reply(client: &UnixStream, send_lock: &Mutex<()>, status: u8, attach_
     );
 }
 
+/// HamzaCarLink: after the role switch, keep the phone in host role and record what the
+/// controller sees until the car shows up. Some phones' Type-C logic takes the role back.
+#[cfg(unix)]
+fn watch_after_switch(
+    client: &UnixStream,
+    send_lock: &Mutex<()>,
+    session: &Mutex<SessionState>,
+    stop: &AtomicBool,
+) {
+    let started = std::time::Instant::now();
+    let mut last = String::new();
+    let mut rewrites = 0;
+    while started.elapsed() < Duration::from_secs(25) {
+        let status = configfs::usb_status();
+        let role = configfs::current_role();
+        {
+            // The lock keeps a rewrite from racing with STOP_SESSION restoring the port.
+            let sess = session.lock().unwrap();
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            let ms = started.elapsed().as_millis();
+            if status != last {
+                eprintln!("usb +{ms}ms {status}");
+                send_state(client, send_lock, "role_switching", &format!("usb +{ms}ms {status}"), &sess);
+                last = status;
+            }
+            if sess.iap2.is_some() {
+                return;
+            }
+            if ms > 600 && !role.is_empty() && role != "host" && rewrites < 5
+                && !std::path::Path::new("/sys/module/carplay_gadget").exists()
+            {
+                rewrites += 1;
+                let res = configfs::switch_role_host();
+                eprintln!("role was {role}, host again #{rewrites}: {res:?}");
+                send_state(client, send_lock, "role_switching", &format!("role was {role}, host again #{rewrites}: {res:?}"), &sess);
+            }
+        }
+        thread::sleep(Duration::from_millis(if rewrites > 0 { 1000 } else { 200 }));
+    }
+    let sess = session.lock().unwrap();
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+    for line in configfs::usb_kernel_log(60) {
+        eprintln!("kernel {line}");
+        send_state(client, send_lock, "role_switching", &format!("kernel {line}"), &sess);
+    }
+}
+
 #[cfg(unix)]
 fn spawn_session_workers(
     client: Arc<UnixStream>,
@@ -231,8 +282,11 @@ fn spawn_session_workers(
                     }
                     Err(e) => format!("role switch failed: {e}"),
                 };
-                let sess = session.lock().unwrap();
-                send_state(&client, &send_lock, "role_switching", &detail, &sess);
+                {
+                    let sess = session.lock().unwrap();
+                    send_state(&client, &send_lock, "role_switching", &detail, &sess);
+                }
+                watch_after_switch(&client, &send_lock, &session, &stop);
             }
         });
     }
