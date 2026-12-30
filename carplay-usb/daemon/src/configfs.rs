@@ -142,10 +142,12 @@ pub fn restore_default_usb(prev_config: &str, udc: &str) -> io::Result<()> {
     if Path::new(GADGET_G1_UDC).exists() && !udc.is_empty() {
         let _ = write_node(GADGET_G1_UDC, udc);
     }
-    let cfg = if prev_config.is_empty() || prev_config == "none" {
-        "adb"
-    } else {
-        prev_config
-    };
-    setprop("sys.usb.config", cfg)
+    // HamzaCarLink: go back to what the phone used before instead of turning USB debugging on.
+    let usable = |v: &String| !v.is_empty() && v != "none";
+    let cfg = Some(prev_config.to_string())
+        .filter(usable)
+        .or_else(|| read_trimmed("/data/local/tmp/m4_saved_usb").ok().filter(usable))
+        .or_else(|| getprop("persist.sys.usb.config").filter(usable))
+        .unwrap_or_else(|| "mtp".to_string());
+    setprop("sys.usb.config", &cfg)
 }

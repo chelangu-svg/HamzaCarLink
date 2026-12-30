@@ -14,7 +14,7 @@ if ! mkdir "$LOCKDIR" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT INT TERM HUP
 
-echo "[m4-stop] stopping HyperCar wired session..."
+echo "[m4-stop] stopping HamzaCarLink wired session..."
 am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbReceiver -a io.github.hypercar.STOP_WIRED_USB >/dev/null 2>&1 || true
 sleep 0.5
 
@@ -53,5 +53,10 @@ if [ -f "$ROT_FILE" ]; then
   fi
   rm -f "$ROT_FILE"
 fi
+
+# 把后台日志的末尾交给应用，用户在“导出日志”里就能一起发出来。
+for f in /data/local/tmp/m4_daemon.log /data/local/tmp/m4_audio.log; do
+  [ -s "$f" ] && { echo "--- $f"; tail -n 80 "$f" | cut -c1-240; }
+done
 
 echo "[m4-stop] SAFE: carplay_gadget=UNLOADED, sys.usb.config=$(getprop sys.usb.config)"

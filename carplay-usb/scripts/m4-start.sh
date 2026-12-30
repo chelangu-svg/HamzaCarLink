@@ -31,12 +31,7 @@ APP_GID=$(stat -c '%g' /data/data/io.github.hamzacarlink.app)
 APP_CTX=$(ls -Zd /data/data/io.github.hamzacarlink.app/cache | awk '{print $1}')
 
 # Ensure live SELinux allows untrusted_app_34 to use SCM_RIGHTS sockets from ksu daemon.
-KSUD=$(which ksud 2>/dev/null || echo /data/adb/ksu/bin/ksud)
-if [ -x "$KSUD" ]; then
-  "$KSUD" sepolicy patch "allow untrusted_app_34 ksu tcp_socket { read write getattr getopt setopt shutdown ioctl }" >/dev/null 2>&1 || true
-  "$KSUD" sepolicy patch "allow untrusted_app_34 ksu udp_socket { read write getattr getopt setopt shutdown ioctl }" >/dev/null 2>&1 || true
-  "$KSUD" sepolicy patch "allow untrusted_app_34 ksu unix_stream_socket { connectto read write getattr getopt setopt shutdown ioctl }" >/dev/null 2>&1 || true
-fi
+[ -f /data/local/tmp/carplay-sepolicy.sh ] && sh /data/local/tmp/carplay-sepolicy.sh
 
 echo "[m4] cleaning previous session..."
 am broadcast -n io.github.hamzacarlink.app/io.github.hypercar.wired.WiredUsbReceiver -a io.github.hypercar.STOP_WIRED_USB >/dev/null 2>&1 || true
@@ -97,6 +92,28 @@ if [ "$CUR_ROLE" = "host" ]; then
   done
   sleep 2.5
 fi
+
+# HamzaCarLink 增加：车机的网络通道靠 cdc_ncm，没有加载就先加载系统自带的那份。
+if ! grep -q '^cdc_ncm ' /proc/modules && [ ! -d /sys/module/cdc_ncm ]; then
+  for d in /system_dlkm/lib/modules /vendor_dlkm/lib/modules /vendor/lib/modules; do
+    for m in "$d" "$d/$(uname -r)"; do
+      [ -f "$m/modules.dep" ] && modprobe -d "$m" cdc_ncm 2>/dev/null || true
+    done
+  done
+  if [ ! -d /sys/module/cdc_ncm ]; then
+    for d in /system_dlkm/flatten/lib/modules "/system_dlkm/lib/modules/$(uname -r)/kernel/drivers/net/usb"; do
+      [ -f "$d/cdc_ncm.ko" ] || continue
+      for m in usbnet cdc_ether cdc_ncm; do insmod "$d/$m.ko" 2>/dev/null || true; done
+      break
+    done
+  fi
+  [ -d /sys/module/cdc_ncm ] && echo "[m4] cdc_ncm loaded" || echo "[m4] WARNING: cdc_ncm not found; car network may not come up"
+fi
+
+
+# HamzaCarLink 增加：记下原来的 USB 用途，断开时照原样恢复，不会擅自打开 USB 调试。
+PREV_USB=$(getprop sys.usb.config)
+case "$PREV_USB" in none|"") ;; *) echo "$PREV_USB" > /data/local/tmp/m4_saved_usb ;; esac
 
 echo "[m4] unbinding g1 and loading $KO (ack_51=$ACK_51)..."
 setprop sys.usb.config none || true

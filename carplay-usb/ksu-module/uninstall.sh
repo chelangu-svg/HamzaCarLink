@@ -1,15 +1,6 @@
 #!/system/bin/sh
-# Safely unload carplay_gadget and restore default USB ADB/ConfigFS state.
-if lsmod | grep -q '^carplay_gadget '; then
-  rmmod carplay_gadget || true
-fi
-if [ -e /sys/class/usb_role/a600000.ssusb-role-switch/role ]; then
-  echo none > /sys/class/usb_role/a600000.ssusb-role-switch/role 2>/dev/null || true
-fi
-if [ -e /sys/devices/platform/soc/a600000.ssusb/mode ]; then
-  echo none > /sys/devices/platform/soc/a600000.ssusb/mode 2>/dev/null || true
-fi
-if [ -e /config/usb_gadget/g1/UDC ]; then
-  echo a600000.dwc3 > /config/usb_gadget/g1/UDC 2>/dev/null || true
-fi
-setprop sys.usb.config adb 2>/dev/null || true
+# 卸载时恢复 USB，并清掉放在 /data/local/tmp 的文件。
+T=/data/local/tmp
+if grep -q '^carplay_gadget ' /proc/modules; then sh $T/m2-restore.sh; fi
+for f in m4-start.sh m4-stop.sh m4-diag.sh m2-restore.sh carplay-sepolicy.sh carplay-usbd carplay_gadget.ko \
+  m4_daemon.log m4_audio.log m4_app.log m4_daemon.log.prev m4_audio.log.prev m4_app.log.prev m4_saved_rot m4_saved_usb; do rm -f "$T/$f"; done

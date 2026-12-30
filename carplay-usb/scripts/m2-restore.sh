@@ -34,8 +34,12 @@ if [ -w /config/usb_gadget/g1/UDC ]; then
   echo a600000.dwc3 > /config/usb_gadget/g1/UDC 2>/dev/null || true
 fi
 
-echo "[restore] setting sys.usb.config=adb..."
-setprop sys.usb.config adb || true
+PREV_USB=$(cat /data/local/tmp/m4_saved_usb 2>/dev/null)
+[ -n "$PREV_USB" ] || PREV_USB=$(getprop persist.sys.usb.config)
+case "$PREV_USB" in none|"") PREV_USB=mtp ;; esac
+rm -f /data/local/tmp/m4_saved_usb
+echo "[restore] setting sys.usb.config=$PREV_USB..."
+setprop sys.usb.config "$PREV_USB" || true
 
 echo "[restore] current state:"
 echo "  sys.usb.config = $(getprop sys.usb.config)"

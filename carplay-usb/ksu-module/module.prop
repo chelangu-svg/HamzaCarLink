@@ -1,6 +1,6 @@
 id=carplay_usb_bridge
-name=CarPlay USB Bridge
-version=v0.1.10
-versionCode=11
-author=wenhelinlu
-description=🔴 自动拉起: 已关闭 | Root USB gadget and role-switch bridge for wired CarPlay (SM8850 / Android 17). Tap Action to toggle.
+name=HamzaCarLink 有线 CarPlay
+version=v1.0
+versionCode=100
+author=wenhelinlu (HamzaCarLink 适配)
+description=给 HamzaCarLink 的有线 CarPlay 用。平时不起作用，在应用里点“开始连接”才会接管 USB。每个安装包只适合一个内核版本，系统更新后需要重新编译。

@@ -8,6 +8,7 @@
 - 所有车联来源合并成一份列表，当前输出用不了的会变灰并说明原因
 - 名称统一为 HamzaCarLink
 - “关于”页更简洁
+- 有线 CarPlay 的 Root 模块可以按手机内核编译，已适配小米 MIX Flip 2（6.6.118），断开后按原样恢复 USB
 
 ## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
 
