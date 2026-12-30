@@ -7,6 +7,7 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 | [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。CarBitLink / QDLink 协议、USB 与无线传输、编码器、Android Auto 会话沿用其代码；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
 | [CarAALink](https://github.com/JObersi10/CarAALink) | JObersi10 | 随 AA-Bridge | AA-Bridge 的上游 |
 | [HyperCar](https://github.com/fw867/hypercar) | fw867 | GPL-3.0 | `carlife` 模块的 CarLife 4.1 协议细节与状态机，用 Kotlin 重新实现 |
+| [AARE](https://github.com/prototux/AARE) | prototux 及贡献者 | GPL-3.0-or-later | `aap/`：Android Auto 手机端协议，取自提交 9a82bb0，去掉无线部分并为 Kotlin 1.9 做了小改；其中 protobuf 定义来自 aasdk。尚未接入构建 |
 | [HeadLink](https://github.com/headlink-app/headlink) | HeadLink 贡献者 | Apache-2.0 | 在虚拟屏幕上运行手机应用的做法（`apps/AppDisplayServer.kt`），改为由 Root 启动 |
 | [HamzaLink](https://github.com/chelangu-svg/HamzaLink) | chelangu-svg，基于 HeadLink | Apache-2.0 | 液态玻璃的画法和镜片着色器（`ui/Glass.kt`），用 Compose 重写 |
 | [QPlay](https://github.com/deku772/QPlay) | deku772 | AGPL-3.0 | 仅参考其公开的实测经验（声音通道状态的含义、安装包签名读取），没有使用其代码 |
