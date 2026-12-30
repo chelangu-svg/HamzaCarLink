@@ -69,14 +69,10 @@
 
 ## 兄弟软件
 
-**一句话区别：HamzaLink 用自带的车机界面，HamzaCarLink 用小米手机原生的 CarWith 界面。**
-
-| 软件 | 适合谁 |
+| | |
 |---|---|
-| [**HamzaLink**](https://github.com/chelangu-svg/HamzaLink) | 普通安卓手机，想要开箱即用的音乐、地图和语音 |
-| **HamzaCarLink**（本项目） | 小米手机，想在亿连车机上用 CarWith |
-
-两个都用于亿连车机。不是小米手机，或者不用 CarWith，请选 [HamzaLink](https://github.com/chelangu-svg/HamzaLink/releases/latest)。
+| [**HamzaLink**](https://github.com/chelangu-svg/HamzaLink) | 自己做的一套车机界面 |
+| [**HamzaCarLink**](https://github.com/chelangu-svg/HamzaCarLink) | 把小米 CarWith 投到车机上 |
 
 ## 反馈
 
