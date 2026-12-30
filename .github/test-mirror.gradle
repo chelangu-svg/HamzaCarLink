@@ -1,0 +1,7 @@
+// 界面测试要下载模拟的安卓系统；GitHub 上直连 Maven Central 常常失败，改用谷歌的镜像。
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage.googleapis.com/maven2"
+        systemProperty "robolectric.dependency.repo.id", "mirror"
+    }
+}
