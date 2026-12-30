@@ -1,5 +1,9 @@
 # 更新记录
 
+## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
+
+- “关于”页更简洁：去掉项目列表，只留检查更新和开源许可
+
 ## [1.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3)
 
 - 首页、设置、关于之间可以左右滑动切换，页面和底部菜单的玻璃滴一起跟手移动
