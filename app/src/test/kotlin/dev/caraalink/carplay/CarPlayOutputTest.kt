@@ -19,6 +19,7 @@ class CarPlayOutputTest {
     private val app = RuntimeEnvironment.getApplication()
 
     @Test fun `without its native core CarPlay stays hidden and off`() {
+        org.junit.Assume.assumeTrue(System.getProperty("hostCore") == null)
         assertFalse(CarPlayOutput.available)
         AppSettings.setOutput(app, Output.CARPLAY_WIRELESS)
         CarPlayOutput.restore(app)

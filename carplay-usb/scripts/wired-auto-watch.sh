@@ -82,7 +82,7 @@ daemon_disconnect() {
 }
 
 do_start() {
-    PROFILE="peugeot_rcc"
+    PROFILE="generic"
     MODE="ui"
     AUDIO="true"
     TONE="false"

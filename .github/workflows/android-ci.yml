@@ -51,6 +51,15 @@ jobs:
             printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore.properties
           fi
 
+      - name: CarPlay native core
+        run: |
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018 ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018 CMAKE_GENERATOR=Ninja
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          sudo apt-get install -y ninja-build
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          cd hypercar/rust-core && cargo ndk -t arm64-v8a -P 31 -o ../src/main/jniLibs build --release --locked
+
       - name: Test and build
         run: ./gradlew :carlife:test :protocol:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
 

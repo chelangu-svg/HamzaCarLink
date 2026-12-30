@@ -51,7 +51,7 @@ import io.github.hypercar.wired.WiredUsbController
 internal fun WiredControlCard(modifier: Modifier = Modifier) {
     val wired by WiredUsbController.state.collectAsStateWithLifecycle()
     val rootReady by WiredRootShell.readyState.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf("ui") }
+    var mode by rememberSaveable { mutableStateOf("carwith") }
     var audioOption by rememberSaveable { mutableStateOf("phone") } // phone | tone | off
 
     val active = wired.running || wired.busy
@@ -191,7 +191,7 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
             Button(
                 onClick = {
                     WiredUsbController.startFromUi(
-                        profileId = "peugeot_rcc",
+                        profileId = "generic",
                         mode = mode,
                         audio = audioOption != "off",
                         tone = audioOption == "tone",

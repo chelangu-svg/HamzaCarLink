@@ -60,7 +60,7 @@ object WiredUsbController {
         val busy: Boolean = false,
         val phase: String = "待机",
         val lastLog: String = "",
-        val profileId: String = "peugeot_rcc",
+        val profileId: String = "generic",
         val mode: String = "ui",
         val audioEnabled: Boolean = true,
         val toneEnabled: Boolean = false,
@@ -364,7 +364,7 @@ object WiredUsbController {
      * carplay-usbd & WiredAudioHelper, then broadcasts START_WIRED_USB back to this app).
      */
     fun startFromUi(
-        profileId: String = "peugeot_rcc",
+        profileId: String = "generic",
         mode: String = "ui",
         audio: Boolean = true,
         tone: Boolean = false,
@@ -382,6 +382,7 @@ object WiredUsbController {
         Thread({
             try {
                 val cmd = "PROFILE='$profileId' MODE='$mode' AUDIO='$audio' TONE='$tone' sh /data/local/tmp/m4-start.sh"
+                    .let { "[ -f /data/local/tmp/m4-start.sh ] || { echo '还没有刷入有线 CarPlay 的 Root 模块'; exit 4; }; $it" }
                 val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
                 val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
                 val finished = proc.waitFor(25L, TimeUnit.SECONDS)
@@ -402,7 +403,7 @@ object WiredUsbController {
                 _state.value = _state.value.copy(
                     busy = false,
                     phase = "启动异常",
-                    lastLog = t.message ?: t.javaClass.simpleName,
+                    lastLog = if (t is java.io.IOException) "没有拿到 Root 权限" else t.message ?: t.javaClass.simpleName,
                 )
             }
         }, "wired-ui-start").apply {

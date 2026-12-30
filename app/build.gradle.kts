@@ -84,6 +84,10 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        // 传 -PhostCore=<目录> 时，用本机编译的 CarPlay 协议核心跑它的界面测试，见 docs/编译.md。
+        providers.gradleProperty("hostCore").orNull?.let { dir ->
+            unitTests.all { it.systemProperty("java.library.path", dir); it.systemProperty("hostCore", dir) }
+        }
     }
 }
 

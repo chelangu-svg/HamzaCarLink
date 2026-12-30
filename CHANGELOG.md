@@ -3,7 +3,7 @@
 ## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
 
 - 新增 Android Auto 车机输出（实验，有线）：插上支持 Android Auto 的车机会自动识别；声音经数据线送到车机。很多原厂车机只认谷歌证书，可能拒绝连接；有证书的可以在“设置”里导入
-- 新增无线 CarPlay、有线 CarPlay 输出（实验），来自开源项目 HyperCar。需要 Android 12；有线还需要 Root 和为这台手机内核编译的组件
+- 新增无线 CarPlay、有线 CarPlay 输出（实验），来自开源项目 HyperCar。需要 Android 12；无线不需要 Root；有线还需要 Root 和为这台手机内核编译的组件，组件要另外编译，安装包里不带
 - 新增车联来源（实验）：vivo Jovi InCar、荣耀车联、三星 Carlink、独立安装的百度 CarLife+。手机上装了才会显示，需要在它们的页面里点一次“开始连接”
 - 自动识别对方的 CarLife 版本，支持旧的不加密版本
 - 修复开启“视频直通（实验）”时，刚出画面的一小段时间点击没有反应
