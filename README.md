@@ -46,7 +46,7 @@
 ## 界面预览
 
 <div align="center">
-<img src="docs/media/phone-home.png" alt="首页" width="195"> <img src="docs/media/phone-settings.png" alt="设置" width="195"> <img src="docs/media/phone-about.png" alt="关于" width="195"> <img src="docs/media/phone-dark.png" alt="深色模式" width="195">
+<img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-about.png" alt="关于" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
 
 <sub>首页 · 设置 · 关于 · 深色模式</sub>
 </div>
