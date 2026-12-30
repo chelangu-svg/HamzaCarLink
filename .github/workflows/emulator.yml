@@ -37,15 +37,11 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          T=":app:assembleDebug --no-daemon"
           mkdir up; D=app/build/outputs/apk/debug/app-debug.apk; B="$ANDROID_HOME/build-tools/34.0.0"
-          code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
           # 核对更新包用的几个安装包：更新的版本、别人的签名、别的应用。
-          sed -i "s/versionCode = $code$/versionCode = $((code + 1))/" app/build.gradle.kts
-          ./gradlew $T; cp $D up/newer.apk
+          ./gradlew :app:assembleDebug -PtestVersionCode=999 --no-daemon; cp $D up/newer.apk
           keytool -genkeypair -keystore other.jks -storepass android -alias a -keyalg RSA -dname CN=other -validity 100
           "$B/apksigner" sign --ks other.jks --ks-pass pass:android --out up/other-key.apk up/newer.apk
-          git checkout app/build.gradle.kts
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :fakecarwith:assembleDebug --no-daemon
           cp $D up/same.apk; cp fakecarwith/build/outputs/apk/carwith/debug/fakecarwith-carwith-debug.apk up/other-app.apk
 
