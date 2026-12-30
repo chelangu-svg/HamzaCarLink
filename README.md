@@ -67,6 +67,17 @@
 | [编译](docs/编译.md) | 自己编译和签名 |
 | [CarBitLink 协议](docs/CarbitLink-Protocol.md) | AA-Bridge 的协议文档（英文） |
 
+## 兄弟软件
+
+**一句话区别：HamzaLink 用自带的车机界面，HamzaCarLink 用小米手机原生的 CarWith 界面。**
+
+| 软件 | 适合谁 |
+|---|---|
+| [**HamzaLink**](https://github.com/chelangu-svg/HamzaLink) | 普通安卓手机，想要开箱即用的音乐、地图和语音 |
+| **HamzaCarLink**（本项目） | 小米手机，想在亿连车机上用 CarWith |
+
+两个都用于亿连车机。不是小米手机，或者不用 CarWith，请选 [HamzaLink](https://github.com/chelangu-svg/HamzaLink/releases/latest)。
+
 ## 反馈
 
 遇到问题，先看[故障排查](docs/使用教程.md#7-故障排查)，再[提交反馈](https://github.com/chelangu-svg/HamzaCarLink/issues/new)，写上手机型号、系统版本和车型。日志里有手机和车机信息，公开前请先检查。
