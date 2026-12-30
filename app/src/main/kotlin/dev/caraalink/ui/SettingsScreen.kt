@@ -40,6 +40,8 @@ import dev.caraalink.R
 import dev.caraalink.carplay.CarPlayOutput
 import io.github.hypercar.carplay.CarPlayControl
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.source.CarLifeApp
+import dev.caraalink.source.SourceId
 import dev.caraalink.settings.AppSettings.AudioOutput
 import dev.caraalink.video.ScaleMode
 import kotlinx.coroutines.Dispatchers
@@ -49,43 +51,70 @@ import kotlinx.coroutines.withContext
 enum class SettingsPage { CALIBRATION, ROOT, CAR_MODEL }
 
 @Composable
-fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类设置在下次连接时生效") {
+fun SettingsScreen(revision: Int, onOpen: (SettingsPage) -> Unit) {
     val c = LocalContext.current
-    val output = AppSettings.output(c)
+    // 首页换了来源或输出后 revision 会变，这里跟着重新读取。
+    val source = remember(revision) { AppSettings.source(c) }
+    val output = remember(revision) { AppSettings.output(c) }
+    Page("设置", if (output.isCarPlay) "画面类设置在下次连接时生效" else "只列出“${source.title}”用得上的，画面类设置在下次连接时生效") {
+        SettingsBody(source, output, onOpen)
+    }
+}
+
+@Composable
+private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (SettingsPage) -> Unit) {
+    val c = LocalContext.current
+    /** 手机自带的车联应用；测试画面、谷歌地图和 Android Auto 时为空。 */
+    val app = CarLifeApp.entries.firstOrNull { it.source == source }
+    val carbit = output == AppSettings.Output.CARBITLINK || output == AppSettings.Output.AUTO
     // CarPlay 的画面尺寸、码率和触控都由车机决定，只列出它真正用得上的设置。
     if (output.isCarPlay && CarPlayOutput.available) CarPlaySections(output == AppSettings.Output.CARPLAY_WIRED) { onOpen(SettingsPage.CAR_MODEL) }
     else {
     Section("画面") {
-        ChoiceRow("分辨率", "车机输出始终按车机要求；这里限制的是向 CarWith 请求的画面", listOf(
-            Choice(0, "跟随车机", "最清晰"), Choice(1080, "最高 1080P"), Choice(720, "最高 720P", "手机发热或卡顿时选用"), Choice(480, "最高 480P"),
-        ), AppSettings.sourceShortEdge(c), icon = RowIcon(R.drawable.ic_live_tv, Tile.Blue)) { AppSettings.setSourceShortEdge(c, it) }
-        RowDivider(true)
+        if (app != null) {
+            ChoiceRow("分辨率", "车机输出始终按车机要求；这里限制的是向 ${app.label} 请求的画面", listOf(
+                Choice(0, "跟随车机", "最清晰"), Choice(1080, "最高 1080P"), Choice(720, "最高 720P", "手机发热或卡顿时选用"), Choice(480, "最高 480P"),
+            ), AppSettings.sourceShortEdge(c), icon = RowIcon(R.drawable.ic_live_tv, Tile.Blue)) { AppSettings.setSourceShortEdge(c, it) }
+            RowDivider(true)
+        }
         ChoiceRow("帧率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 30"), Choice(30, "30 帧"), Choice(60, "60 帧", "需要车机跟得上")),
             AppSettings.frameRateOverride(c) ?: 0, icon = RowIcon(R.drawable.ic_timer, Tile.Indigo)) { AppSettings.setFrameRateOverride(c, it) }
         RowDivider(true)
         ChoiceRow("视频码率", null, listOf(Choice(0, "跟随车机", "车机没有要求时用 6 Mbps"), Choice(4000, "4 Mbps"), Choice(6000, "6 Mbps"), Choice(8000, "8 Mbps"), Choice(12000, "12 Mbps")),
             AppSettings.bitrateOverrideKbps(c) ?: 0, icon = RowIcon(R.drawable.ic_data_usage, Tile.Teal)) { AppSettings.setBitrateOverrideKbps(c, it) }
-        RowDivider(true)
-        ChoiceRow("画面比例", null, listOf(
-            Choice(ScaleMode.FIT, "完整显示", "比例不同时留黑边"), Choice(ScaleMode.FILL, "铺满裁切", "边缘可能被裁掉"), Choice(ScaleMode.STRETCH, "拉伸铺满", "画面会变形"),
-        ), AppSettings.scaleMode(c), icon = RowIcon(R.drawable.ic_open_in_full, Tile.Orange)) { AppSettings.setScaleMode(c, it) }
-        RowDivider(true)
-        ChoiceRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准"), Choice(125, "大"), Choice(150, "特大")),
-            AppSettings.appScale(c), icon = RowIcon(R.drawable.ic_map, Tile.Green)) { AppSettings.setAppScale(c, it) }
+        if (app != null || source == SourceId.ANDROID_AUTO) {
+            // Android Auto 自己排版，不支持拉伸。
+            val modes = listOfNotNull(
+                Choice(ScaleMode.FIT, "完整显示", "比例不同时留黑边"), Choice(ScaleMode.FILL, "铺满裁切", "边缘可能被裁掉"),
+                Choice(ScaleMode.STRETCH, "拉伸铺满", "画面会变形").takeIf { app != null })
+            RowDivider(true)
+            ChoiceRow("画面比例", null, modes, AppSettings.scaleMode(c).let { v -> if (modes.any { it.value == v }) v else ScaleMode.FIT },
+                icon = RowIcon(R.drawable.ic_open_in_full, Tile.Orange)) { AppSettings.setScaleMode(c, it) }
+        }
+        if (source == SourceId.GOOGLE_MAPS) {
+            RowDivider(true)
+            ChoiceRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准"), Choice(125, "大"), Choice(150, "特大")),
+                AppSettings.appScale(c), icon = RowIcon(R.drawable.ic_map, Tile.Green)) { AppSettings.setAppScale(c, it) }
+        }
         RowDivider(true)
         SwitchRow("硬件编码", "关闭后改用软件编码，仅用于排查花屏", AppSettings.hardwareEncoder(c), icon = RowIcon(R.drawable.ic_extension, Tile.Grey)) { AppSettings.setHardwareEncoder(c, it) }
-        RowDivider(true)
-        SwitchRow("视频直通（实验）", "尺寸一致时把 CarWith 的视频原样送给车机，延迟和发热更低；车机黑屏或花屏请关闭", AppSettings.passthrough(c), icon = RowIcon(R.drawable.ic_science, Tile.Purple)) { AppSettings.setPassthrough(c, it) }
+        if (app != null && carbit) {
+            RowDivider(true)
+            SwitchRow("视频直通（实验）", "尺寸一致时把 ${app.label} 的视频原样送给车机，延迟和发热更低；车机黑屏或花屏请关闭", AppSettings.passthrough(c), icon = RowIcon(R.drawable.ic_science, Tile.Purple)) { AppSettings.setPassthrough(c, it) }
+        }
     }
     Section("触控") {
         ValueRow("触控坐标校准", if (AppSettings.touchCalibration(c).isIdentity) "未校准" else "已校准", icon = RowIcon(R.drawable.ic_location_on, Tile.Red)) { onOpen(SettingsPage.CALIBRATION) }
-        RowDivider(true)
-        SwitchRow("多点触控（实验）", "需要车机屏幕上报多个触点；单指操作异常请关闭", AppSettings.multiTouch(c), icon = RowIcon(R.drawable.ic_grid_view, Tile.Indigo)) { AppSettings.setMultiTouch(c, it) }
+        if (carbit) {
+            RowDivider(true)
+            SwitchRow("多点触控（实验）", "需要车机屏幕上报多个触点；单指操作异常请关闭", AppSettings.multiTouch(c), icon = RowIcon(R.drawable.ic_grid_view, Tile.Indigo)) { AppSettings.setMultiTouch(c, it) }
+        }
     }
-    Section("声音") {
+    // 谷歌地图和 Android Auto 的声音由它们自己播放，这一项管不到。
+    if (app != null) Section("声音") {
         ChoiceRow("音频输出方式", "声音从手机经车载蓝牙播放，电话由系统蓝牙处理", listOf(
             Choice(AudioOutput.AUTO, "自动", "音乐应用已经直接出声时，不再重复播放"),
-            Choice(AudioOutput.APP, "由HamzaCarLink播放", "播放 CarWith 送来的全部声音"),
+            Choice(AudioOutput.APP, "由HamzaCarLink播放", "播放 ${app.label} 送来的全部声音"),
             Choice(AudioOutput.NATIVE_ONLY, "由音乐应用直接播放", "HamzaCarLink不出声"),
         ), AppSettings.audioOutput(c), icon = RowIcon(R.drawable.ic_volume, Tile.Red)) { AppSettings.setAudioOutput(c, it) }
     }
@@ -95,11 +124,13 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类�
         SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c), icon = RowIcon(R.drawable.ic_restart_alt, Tile.Blue)) { AppSettings.setAutoReconnect(c, it) }
     }
     }
-    BackgroundSection(c)
+    BackgroundSection(c, app?.label)
     if (!output.isCarPlay) Section("高级") {
-        AndroidAutoCertificateRow(c)
-        RowDivider(true)
-        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", "谷歌地图需要；CarWith 不需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
+        if (output == AppSettings.Output.ANDROID_AUTO || output == AppSettings.Output.AUTO) {
+            AndroidAutoCertificateRow(c)
+            RowDivider(true)
+        }
+        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", if (app != null) "${app.label} 不需要；改用谷歌地图时才需要" else "谷歌地图来源需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
     }
     Section("调试日志") {
         SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c), icon = RowIcon(R.drawable.ic_bug, Tile.Orange)) {
@@ -121,7 +152,7 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit) = Page("设置", "画面类�
 
 @SuppressLint("BatteryLife")
 @Composable
-private fun BackgroundSection(c: Context) {
+private fun BackgroundSection(c: Context, app: String?) {
     // 用户从系统设置回来时重新读取。
     var tick by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -133,8 +164,10 @@ private fun BackgroundSection(c: Context) {
     val self = Uri.parse("package:${c.packageName}")
     Section("后台运行") {
         ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，手机息屏时画面不中断", icon = RowIcon(R.drawable.ic_battery, Tile.Green)) { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
-        RowDivider(true)
-        ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 CarWith", icon = RowIcon(R.drawable.ic_open_in_new, Tile.Indigo)) { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
+        if (app != null) {
+            RowDivider(true)
+            ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 $app", icon = RowIcon(R.drawable.ic_open_in_new, Tile.Indigo)) { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
+        }
         if (autostart != null) {
             RowDivider(true)
             ValueRow("自启动", "去设置", "HyperOS 需要单独允许", icon = RowIcon(R.drawable.ic_schedule, Tile.Orange)) { open(Intent(autostart)) }

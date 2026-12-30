@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -147,7 +149,7 @@ class ScreensTest {
 
     @Test
     fun choosingASettingSavesIt() {
-        show(1) { SettingsScreen {} }
+        show(1) { SettingsScreen(0) {} }
         shot("settings")
         rule.onNodeWithText("帧率").performClick()
         rule.onNodeWithText("60 帧").performClick()
@@ -158,6 +160,28 @@ class ScreensTest {
         assertEquals(false, AppSettings.autoReconnectUsb(rule.activity))
         rule.onNodeWithText("清空日志").performScrollTo().assertIsDisplayed()
         shot("settings-bottom")
+    }
+
+    @Test
+    fun settingsFollowTheChosenSource() {
+        var revision by androidx.compose.runtime.mutableIntStateOf(0)
+        val rows = listOf("分辨率", "画面比例", "谷歌地图界面大小", "视频直通（实验）", "音频输出方式", "悬浮窗权限")
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        show(1) { SettingsScreen(revision) {} }
+        for ((source, shown) in listOf(
+            SourceId.CARWITH to rows - "谷歌地图界面大小",
+            SourceId.GOOGLE_MAPS to listOf("谷歌地图界面大小"),
+            SourceId.ANDROID_AUTO to listOf("画面比例"),
+            SourceId.TEST_PATTERN to emptyList(),
+            SourceId.HONOR_AUTO to rows - "谷歌地图界面大小",
+        )) {
+            AppSettings.setSource(rule.activity, source)
+            rule.runOnIdle { revision++ }
+            rule.waitForIdle()
+            for (row in rows) rule.onAllNodesWithText(row).assertCountEquals(if (row in shown) 1 else 0)
+            for (row in listOf("帧率", "触控坐标校准", "断线重连", "Root 权限管理")) rule.onAllNodesWithText(row).assertCountEquals(1)
+            if (source == SourceId.GOOGLE_MAPS) shot("settings-maps")
+        }
     }
 
     @Test
@@ -229,7 +253,7 @@ class ScreensTest {
 
     @Test
     fun halfwayThroughASwipeBothPagesAreVisible() {
-        showPages(0) { if (it == 0) HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions()) else SettingsScreen {} }
+        showPages(0) { if (it == 0) HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions()) else SettingsScreen(0) {} }
         rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(Offset(-width * 0.05f, 0f)) } }
         shot("swipe")
         rule.onRoot().performTouchInput { up() }

@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = sub != null || pager.currentPage != 0) {
             if (sub != null) back() else scope.launch { pager.animateScrollToPage(0) }
         }
+        var changes by remember { mutableIntStateOf(0) }
         GlassScaffold(MENU, pager, sub, subPage = {
             when (it) {
                 SubPage.HELP -> HelpScreen(back)
@@ -143,8 +144,8 @@ class MainActivity : ComponentActivity() {
             }
         }) {
             when (it) {
-                0 -> Home(shown = pager.settledPage == 0, onHelp = { sub = SubPage.HELP }, onPickCar = { sub = SubPage.NEARBY }, onModel = { sub = SubPage.CAR_MODEL })
-                1 -> SettingsScreen { p ->
+                0 -> Home(shown = pager.settledPage == 0, onHelp = { sub = SubPage.HELP }, onPickCar = { sub = SubPage.NEARBY }, onModel = { sub = SubPage.CAR_MODEL }, onChanged = { changes++ })
+                1 -> SettingsScreen(changes) { p ->
                     sub = when (p) {
                         SettingsPage.ROOT -> SubPage.ROOT
                         SettingsPage.CALIBRATION -> SubPage.CALIBRATION
@@ -157,7 +158,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Home(shown: Boolean, onHelp: () -> Unit, onPickCar: () -> Unit, onModel: () -> Unit) {
+    private fun Home(shown: Boolean, onHelp: () -> Unit, onPickCar: () -> Unit, onModel: () -> Unit, onChanged: () -> Unit) {
         var snapshot by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
         DisposableEffect(Unit) {
             val l: (ConnectionSnapshot) -> Unit = { s -> runOnUiThread { snapshot = s } }
@@ -169,7 +170,7 @@ class MainActivity : ComponentActivity() {
         var version by remember { mutableIntStateOf(0) }
         // 滑回首页时重新读取设置和可用来源。
         LaunchedEffect(shown) { if (shown) version++ }
-        val changed = { block: () -> Unit -> block(); notice = null; version++ }
+        val changed = { block: () -> Unit -> block(); notice = null; version++; onChanged() }
         val output = remember(version) { AppSettings.output(this) }
         val source = remember(version) { AppSettings.source(this) }
         val carPlayOn = output.isCarPlay && CarPlayOutput.available
