@@ -37,6 +37,7 @@ import dev.caraalink.diagnostics.CrashMarker
 import dev.caraalink.diagnostics.PerfStats
 import dev.caraalink.preview.PreviewActivity
 import dev.caraalink.service.UsbLinkForegroundService
+import dev.caraalink.carplay.CarPlayOutput
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceCatalog
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 ui = homeUi(snapshot),
                 sources = sources,
                 source = AppSettings.source(this),
-                output = AppSettings.output(this),
+                output = AppSettings.output(this), carPlay = CarPlayOutput.available,
                 wireless = AppSettings.preferWireless(this),
                 carName = AppSettings.wirelessCar(this)?.name,
                 resolution = snapshot.videoSize?.let { "${it.first} × ${it.second}" } ?: "连接后显示",
@@ -164,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 changed { AppSettings.setSource(this, id) }
                 if (id == SourceId.ANDROID_AUTO) request(Manifest.permission.RECORD_AUDIO)
             },
-            onOutput = { changed { AppSettings.setOutput(this, it) } },
+            onOutput = { changed { AppSettings.setOutput(this, it); CarPlayOutput.onOutputChanged(this, it) } },
             onWireless = { changed { AppSettings.setPreferWireless(this, it) } },
             onPickCar = onPickCar,
             onHelp = onHelp,
@@ -179,6 +180,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         when {
+            AppSettings.output(this).isCarPlay -> CarPlayOutput.open(this)
             AppSettings.output(this) == Output.LOCAL -> startActivity(Intent(this, PreviewActivity::class.java))
             AppSettings.output(this) == Output.CARBITLINK && AppSettings.preferWireless(this) -> {
                 val car = carToRetry(ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this))

@@ -6,6 +6,9 @@
          *accessory*, head unit is the USB *host*. -->
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
 
+    <!-- CarPlay 模块要求 Android 12；更低版本上 CarPlayOutput.available 为 false，不会调用它。 -->
+    <uses-sdk tools:overrideLibrary="io.github.hypercar" />
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />

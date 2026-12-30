@@ -29,6 +29,8 @@ data class HomeModel(
     val sources: List<Choice<SourceId>>,
     val source: SourceId,
     val output: Output,
+    /** 手机系统和安装包都满足时才显示 CarPlay 选项。 */
+    val carPlay: Boolean,
     val wireless: Boolean,
     val carName: String?,
     val resolution: String,
@@ -67,7 +69,7 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             }
             if (m.notice != null) Text(m.notice, fontSize = 13.sp, lineHeight = 19.sp, color = colors.error)
             if (m.ui.active) BigButton("断开连接", quiet = true, onClick = a.onStop)
-            else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else "开始连接", onClick = a.onStart)
+            else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else if (m.output.isCarPlay) "打开 CarPlay 连接" else "开始连接", onClick = a.onStart)
             TextButton(onClick = a.onHelp, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("连接帮助 ›") }
         }
     }
@@ -85,6 +87,10 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
             ChoiceRow("输出协议", null, listOf(
                 Choice(Output.CARBITLINK, Output.CARBITLINK.title, "亿连 EasyConnection 车机；识别到 QDLink 车机时自动改用 QDLink"),
                 Choice(Output.ANDROID_AUTO, Output.ANDROID_AUTO.title, "实验功能，只支持有线；很多原厂车机只认谷歌证书，可能拒绝连接"),
+                *(if (m.carPlay) arrayOf(
+                    Choice(Output.CARPLAY_WIRELESS, Output.CARPLAY_WIRELESS.title, "实验功能，车机要支持无线 CarPlay"),
+                    Choice(Output.CARPLAY_WIRED, Output.CARPLAY_WIRED.title, "实验功能，需要 Root 和对应手机内核的组件"),
+                ) else emptyArray()),
                 Choice(Output.LOCAL, Output.LOCAL.title, "在手机上预览并操作，不需要车机"),
             ), m.output, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onOutput)
             if (m.output == Output.CARBITLINK) {

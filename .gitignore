@@ -34,3 +34,9 @@ cl*.txt
 # 打包输出
 release/
 dist/
+
+# CarPlay 协议核心由 cargo-ndk 编译，见 docs/编译.md
+hypercar/src/main/jniLibs/
+hypercar/rust-core/target/
+carplay-usb/daemon/target/
+*.ko

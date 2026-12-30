@@ -1,5 +1,8 @@
 package net.prototux.aare.aap.sim
 
+import aap_protobuf.service.media.sink.message.KeyBindingResponseOuterClass
+import aap_protobuf.service.inputsource.message.KeyEventOuterClass
+import aap_protobuf.service.control.message.ByeByeResponseOuterClass
 import aap_protobuf.service.ServiceOuterClass.Service
 import aap_protobuf.service.bluetooth.BluetoothServiceOuterClass.BluetoothService
 import aap_protobuf.service.bluetooth.message.BluetoothAuthenticationDataOuterClass.BluetoothAuthenticationData
@@ -234,7 +237,7 @@ class HeadUnitSimulator(
             mic -> micSource(m)
             input -> when (m.id) {
                 InputMsg.KEY_BINDING_REQUEST -> send(input, InputMsg.KEY_BINDING_RESPONSE,
-                    aap_protobuf.service.media.sink.message.KeyBindingResponseOuterClass.KeyBindingResponse.newBuilder().setStatus(0).build())
+                    KeyBindingResponseOuterClass.KeyBindingResponse.newBuilder().setStatus(0).build())
                 InputMsg.INPUT_FEEDBACK -> inputFeedback.add(InputFeedback.parseFrom(m.bodyBytes()).event)
             }
             sensors -> if (m.id == SensorMsg.REQUEST) {
@@ -306,7 +309,7 @@ class HeadUnitSimulator(
             ControlMsg.BYEBYE_REQUEST -> {
                 byeByeReason = ByeByeRequest.parseFrom(m.bodyBytes()).reason
                 byeBye.countDown()
-                if (answerByeBye) send(0, ControlMsg.BYEBYE_RESPONSE, aap_protobuf.service.control.message.ByeByeResponseOuterClass.ByeByeResponse.getDefaultInstance())
+                if (answerByeBye) send(0, ControlMsg.BYEBYE_RESPONSE, ByeByeResponseOuterClass.ByeByeResponse.getDefaultInstance())
             }
         }
     }
@@ -391,8 +394,8 @@ class HeadUnitSimulator(
     fun key(code: Int) {
         for (down in listOf(true, false)) {
             send(input, InputMsg.INPUT_REPORT, InputReport.newBuilder().setTimestamp(System.nanoTime())
-                .setKeyEvent(aap_protobuf.service.inputsource.message.KeyEventOuterClass.KeyEvent.newBuilder()
-                    .addKeys(aap_protobuf.service.inputsource.message.KeyEventOuterClass.KeyEvent.Key.newBuilder()
+                .setKeyEvent(KeyEventOuterClass.KeyEvent.newBuilder()
+                    .addKeys(KeyEventOuterClass.KeyEvent.Key.newBuilder()
                         .setKeycode(code).setDown(down).setMetastate(0))).build())
         }
     }

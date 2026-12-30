@@ -11,7 +11,11 @@ import dev.caraalink.wireless.RememberedCar
 object AppSettings {
 
     /** 画面送到哪里。有线连接时实际协议以插上的车机为准。 */
-    enum class Output(val title: String) { CARBITLINK("CarBitLink"), ANDROID_AUTO("Android Auto 车机"), LOCAL("本机显示") }
+    enum class Output(val title: String) { CARBITLINK("CarBitLink"), ANDROID_AUTO("Android Auto 车机"),
+        CARPLAY_WIRELESS("无线 CarPlay"), CARPLAY_WIRED("有线 CarPlay"), LOCAL("本机显示");
+
+        val isCarPlay get() = this == CARPLAY_WIRELESS || this == CARPLAY_WIRED
+    }
     enum class ResolutionMode { AUTO, CUSTOM }
     /** 车联声音由谁播放。 */
     enum class AudioOutput { AUTO, APP, NATIVE_ONLY }

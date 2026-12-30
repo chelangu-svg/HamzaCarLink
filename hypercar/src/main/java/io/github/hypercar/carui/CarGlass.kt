@@ -1,0 +1,254 @@
+package io.github.hypercar.carui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.hypercar.settings.AppThemeMode
+import io.github.hypercar.ui.components.GlassLightSource
+import io.github.hypercar.ui.components.glassOrNull
+import io.github.hypercar.ui.components.liquidSurface
+import io.github.hypercar.ui.theme.HyperCarTheme
+import kotlin.math.roundToInt
+
+/** Match the wallpaper's centred ContentScale.Crop in root pixels, including viewArea offsets. */
+internal fun wallpaperCrop(sourceWidth: Int, sourceHeight: Int, bounds: DisplayRect): DisplayRect {
+    val scale = maxOf(bounds.width.toFloat() / sourceWidth, bounds.height.toFloat() / sourceHeight)
+    val w = (sourceWidth * scale).roundToInt()
+    val h = (sourceHeight * scale).roundToInt()
+    return DisplayRect(bounds.x + ((bounds.width - w) / 2f).roundToInt(),
+        bounds.y + ((bounds.height - h) / 2f).roundToInt(), w, h)
+}
+
+@Composable
+internal fun CarGlassTheme(bounds: DisplayRect, content: @Composable (Bitmap?) -> Unit) {
+    val receiver by CarReceiverUi.state.collectAsStateWithLifecycle()
+    val dark = CarUiSettings.themeMode.isDark(receiver.effectiveUiNight, isSystemInDarkTheme())
+    val context = LocalContext.current
+    val selection = CarUiSettings.wallpaper
+    val wallpaper = remember(context, selection, dark) { CarWallpapers.load(context, selection, dark) }
+    val lights = rememberFrost(wallpaper, bounds, rememberGlassSample(wallpaper, 64))
+    HyperCarTheme(if (dark) AppThemeMode.Dark else AppThemeMode.Light) {
+        GlassLightSource(lights, frosted = true) { content(wallpaper) }
+    }
+}
+
+// Sample a static bitmap once, never a live projection or the text drawn on top.
+@Composable
+internal fun rememberGlassSample(source: Bitmap?, maxSide: Int): Bitmap? =
+    remember(source, maxSide) {
+        source?.takeUnless { it.isRecycled }?.let {
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(it.width, it.height))
+            glassOrNull {
+                Bitmap.createScaledBitmap(it, (it.width * scale).roundToInt().coerceAtLeast(1),
+                    (it.height * scale).roundToInt().coerceAtLeast(1), true)
+            }
+        }
+    }
+@Composable
+private fun rememberFrost(source: Bitmap?, bounds: DisplayRect, frost: Bitmap?): Shader? {
+    return remember(source, frost, bounds) {
+        if (source == null || frost == null || bounds.width <= 0 || bounds.height <= 0) null else glassOrNull {
+            val crop = wallpaperCrop(source.width, source.height, bounds)
+            BitmapShader(frost, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                if (Build.VERSION.SDK_INT >= 33) setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+                setLocalMatrix(Matrix().apply {
+                    setRectToRect(RectF(0f, 0f, frost.width.toFloat(), frost.height.toFloat()),
+                        RectF(crop.x.toFloat(), crop.y.toFloat(), crop.right.toFloat(), crop.bottom.toFloat()),
+                        Matrix.ScaleToFit.FILL)
+                })
+            }
+        }
+    }
+}
+
+internal data class CoverContrast(val headerDark: Boolean, val detailsDark: Boolean)
+
+// Only read the cached 14px sample. Ignore transparent areas and fall back to the
+// car theme when no usable pixels are available.
+internal fun coverContrast(pixels: IntArray, width: Int, height: Int, dark: Boolean): CoverContrast {
+    fun regionDark(rows: IntRange, columns: IntRange): Boolean {
+        var brightness = 0
+        var count = 0
+        for (y in rows) for (x in columns) {
+            val pixel = pixels[y * width + x]
+            if (pixel ushr 24 < 128) continue
+            brightness += 54 * (pixel ushr 16 and 255) + 183 * (pixel ushr 8 and 255) + 19 * (pixel and 255)
+            count++
+        }
+        return if (count == 0) dark else brightness < count * 256 * 128
+    }
+    return CoverContrast(
+        regionDark(0..height / 6, 0..width / 2),
+        regionDark(height / 2 until height, 0 until width),
+    )
+}
+
+@Composable
+internal fun rememberCoverContrast(sample: Bitmap?, dark: Boolean): CoverContrast = remember(sample, dark) {
+    sample?.let {
+        glassOrNull {
+            val w = it.width
+            val h = it.height
+            val pixels = IntArray(w * h)
+            val readable = if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it
+            readable.getPixels(pixels, 0, w, 0, 0, w, h)
+            coverContrast(pixels, w, h, dark)
+        }
+    } ?: CoverContrast(dark, dark)
+}
+
+internal data class CoverBand(val clearEnd: Float, val titleStart: Float) {
+    // Sample the same smoothstep curve for both shaders, once per layout.
+    val stops = List(17) { i ->
+        val t = i / 16f
+        (clearEnd + (titleStart - clearEnd) * t) to (t * t * (3f - 2f * t))
+    }
+}
+
+/** Keep the cover clear from the top edge. Short cards compress only the fade. */
+internal fun coverBand(heightDp: Float, fontScale: Float): CoverBand? {
+    // Padding, scrubber, gaps and buttons, then the title, artist and time rows.
+    val title = heightDp - 115f - 66f * fontScale.coerceAtLeast(1f)
+    if (title <= 0f) return null
+    val fade = ((title - 50f) * .65f).coerceIn(title * .30f, title * .60f)
+    return CoverBand((title - fade) / heightDp, title / heightDp)
+}
+
+/** Fade in the cover's frost without a full-size bitmap or an offscreen mask layer. */
+private fun coverFrost(frost: Shader, height: Int, band: CoverBand) = ComposeShader(
+    frost,
+    LinearGradient(0f, 0f, 0f, height.toFloat(),
+        IntArray(band.stops.size) { (96f * band.stops[it].second).toInt() shl 24 },
+        FloatArray(band.stops.size) { band.stops[it].first }, Shader.TileMode.CLAMP),
+    PorterDuff.Mode.DST_IN,
+)
+
+/** Keep a single cover sample and lens across lyric toggles. */
+@Composable
+internal fun MusicCardGlass(cover: Bitmap, sample: Bitmap?, lyrics: Boolean, dark: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer()) {
+        val bounds = DisplayRect(0, 0, constraints.maxWidth, constraints.maxHeight)
+        val lights = rememberFrost(cover, bounds, sample)
+        if (lights == null && lyrics) {
+            Box(Modifier.fillMaxSize().carGlass(22.dp, CarGlass.Page))
+            return@BoxWithConstraints
+        }
+        val height = maxHeight.value
+        val scale = LocalDensity.current.fontScale
+        val band = if (lyrics) null else remember(height, scale) { coverBand(height, scale) }
+        val frost = remember(lights, bounds.height, band) {
+            lights?.let { glassOrNull { ShaderBrush(if (band == null) it else coverFrost(it, bounds.height, band)) } }
+        }
+        if (band != null && !cover.isRecycled) {
+            Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        GlassLightSource(lights, frosted = false) {
+            val tint = if (band != null) Color.Transparent else if (dark) Color(0xBB071121) else Color(0xBDF0F7FF)
+            val rim = if (dark) Color(0x6076C4DF) else Color(0x99E2F6FF)
+            val base = if (frost == null) Modifier else Modifier.background(frost)
+            Box(Modifier.fillMaxSize().then(base).liquidSurface(22.dp, tint, rim, localLight = true)
+                .drawWithCache {
+                    val tone = if (dark) Color(0xFF081424) else Color(0xFFF0F7FF)
+                    val veil = if (band == null) null else Brush.verticalGradient(
+                        *band.stops.map { (position, amount) ->
+                            position to tone.copy(alpha = .34f * amount)
+                        }.toTypedArray(),
+                        1f to tone.copy(alpha = .44f),
+                    )
+                    val light = Brush.linearGradient(
+                        0f to Color.White.copy(alpha = if (band != null) 0f else if (dark) .09f else .28f),
+                        .38f to Color.Transparent, .74f to Color.Transparent,
+                        1f to when {
+                            band != null -> if (dark) Color(0x20091429) else Color(0x28E8F6FF)
+                            dark -> Color(0x50091429)
+                            else -> Color(0x70E8F6FF)
+                        },
+                    )
+                    onDrawBehind {
+                        if (veil != null) drawRect(veil)
+                        drawRect(light)
+                    }
+                })
+        }
+    }
+}
+
+/** Two soft pools of ink spread once with the incoming line. */
+internal fun Modifier.lyricWash(dark: Boolean) = drawWithCache {
+    val radius = (size.width * .46f).coerceAtLeast(1f)
+    val left = Offset(size.width * .42f, size.height * .56f)
+    val right = Offset(size.width * .67f, size.height * .45f)
+    val teal = if (dark) Color(0x426CDFEB) else Color(0x3027919D)
+    val blue = if (dark) Color(0x35568DFF) else Color(0x253665BB)
+    val a = Brush.radialGradient(listOf(teal, teal.copy(alpha = 0f)), left, radius)
+    val b = Brush.radialGradient(listOf(blue, blue.copy(alpha = 0f)), right, radius * .65f)
+    onDrawBehind {
+        scale(1f, size.height * .48f / radius) {
+            drawCircle(a, radius, left)
+            drawCircle(b, radius * .65f, right)
+        }
+    }
+}
+
+internal enum class CarGlass { Dock, Page, Group, Control, Selected, Popup }
+
+@Composable
+internal fun Modifier.carGlass(radius: Dp, style: CarGlass): Modifier {
+    val dark = CarDark
+    val shape = RoundedCornerShape(radius)
+    val tint = when (style) {
+        CarGlass.Dock -> if (dark) Color(0xFF0C0C0E) else Color(0xFFEBEBF0)
+        CarGlass.Page -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        CarGlass.Group -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
+        CarGlass.Control -> if (dark) Color(0xFF2C2C2E) else Color(0xFFFFFFFF)
+        CarGlass.Selected -> CarAccent.copy(alpha = if (dark) .24f else .14f)
+        CarGlass.Popup -> if (dark) Color(0xF51C1C1E) else Color(0xF5FFFFFF)
+    }
+    val rim = when {
+        style == CarGlass.Selected -> CarAccent.copy(alpha = 0.55f)
+        style == CarGlass.Dock -> Color.Transparent
+        dark -> Color.White.copy(alpha = 0.06f)
+        else -> Color.Black.copy(alpha = 0.05f)
+    }
+    return clip(shape).background(tint, shape).then(
+        if (rim == Color.Transparent) Modifier else Modifier.border(0.5.dp, rim, shape),
+    )
+}
+
+/** Outline only. Keep live map pixels and application icons crisp and true to color. */
+@Composable
+internal fun Modifier.carGlassFrame(radius: Dp, gloss: Boolean = false): Modifier =
+    clip(RoundedCornerShape(radius))

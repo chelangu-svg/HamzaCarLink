@@ -94,7 +94,7 @@ class ScreensTest {
 
     private val sources = listOf(Choice(SourceId.CARWITH, "小米 CarWith"), Choice(SourceId.TEST_PATTERN, "测试画面"))
     private fun model(ui: HomeUi, output: Output = Output.CARBITLINK, wireless: Boolean = false) = HomeModel(
-        ui, sources, SourceId.CARWITH, output, wireless, null, "1920 × 720", "30 fps")
+        ui, sources, SourceId.CARWITH, output, true, wireless, null, "1920 × 720", "30 fps")
 
     @Test
     fun homeIdle() {

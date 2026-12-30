@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 /** 正式签名来自不入库的 keystore.properties；没有时使用调试签名。 */
@@ -17,7 +18,7 @@ fun gitSha(): String = runCatching {
 
 android {
     namespace = "dev.caraalink"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "io.github.hamzacarlink.app"
@@ -37,9 +38,6 @@ android {
         compose = true
     }
 
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
 
     signingConfigs {
         // Committed on purpose (see .gitignore) so every debug build --
@@ -63,7 +61,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
             // 没有配置正式签名时退回仓库自带的调试签名，编出来就能直接安装。
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
@@ -89,6 +88,7 @@ dependencies {
     implementation(project(":protocol"))
     implementation(project(":carlife"))
     implementation(project(":aap"))
+    implementation(project(":hypercar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))

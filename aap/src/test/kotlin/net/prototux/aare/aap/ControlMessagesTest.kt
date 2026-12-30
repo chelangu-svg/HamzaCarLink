@@ -1,5 +1,6 @@
 package net.prototux.aare.aap
 
+import aap_protobuf.service.inputsource.message.InputReportOuterClass
 import aap_protobuf.service.ServiceOuterClass.Service
 import aap_protobuf.service.control.message.ByeByeReasonOuterClass.ByeByeReason
 import aap_protobuf.service.control.message.ChannelOpenResponseOuterClass.ChannelOpenResponse
@@ -57,7 +58,7 @@ class ControlMessagesTest {
         val updates = mutableListOf<InputSourceService.TouchPad>()
         val channel = InputChannel(input(InputSourceService.TouchPad.newBuilder().setWidth(800).setHeight(400).setSensitivity(2).build()),
             object : InputChannel.Listener {
-                override fun onInput(report: aap_protobuf.service.inputsource.message.InputReportOuterClass.InputReport) {}
+                override fun onInput(report: InputReportOuterClass.InputReport) {}
                 override fun onTouchPadUpdate(pad: InputSourceService.TouchPad) { updates += pad }
             })
         channel.onServiceUpdate(input(InputSourceService.TouchPad.newBuilder().setWidth(10).setHeight(10).setSensitivity(5).build()))

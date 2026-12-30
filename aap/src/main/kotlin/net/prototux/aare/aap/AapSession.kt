@@ -1,5 +1,8 @@
 package net.prototux.aare.aap
 
+import aap_protobuf.shared.PhoneInfoOuterClass
+import aap_protobuf.service.control.message.VoiceSessionStatusOuterClass
+import aap_protobuf.service.control.message.CallAvailabilityStatusOuterClass
 import aap_protobuf.service.ServiceOuterClass.Service
 import aap_protobuf.service.control.message.AudioFocusNotificationOuterClass.AudioFocusNotification
 import aap_protobuf.service.control.message.AudioFocusRequestOuterClass.AudioFocusRequest
@@ -327,8 +330,8 @@ class AapSession(
     fun voiceSession(active: Boolean) = sendControl(
         ControlMsg.VOICE_SESSION_NOTIFICATION,
         VoiceSessionNotification.newBuilder().setStatus(
-            if (active) aap_protobuf.service.control.message.VoiceSessionStatusOuterClass.VoiceSessionStatus.VOICE_SESSION_START
-            else aap_protobuf.service.control.message.VoiceSessionStatusOuterClass.VoiceSessionStatus.VOICE_SESSION_END,
+            if (active) VoiceSessionStatusOuterClass.VoiceSessionStatus.VOICE_SESSION_START
+            else VoiceSessionStatusOuterClass.VoiceSessionStatus.VOICE_SESSION_END,
         ).build(),
     )
 
@@ -498,7 +501,7 @@ class AapSession(
             }
             ControlMsg.CALL_AVAILABILITY_STATUS -> {
                 // The car tells whether it can take calls (its hands-free link is up).
-                val available = aap_protobuf.service.control.message.CallAvailabilityStatusOuterClass.CallAvailabilityStatus
+                val available = CallAvailabilityStatusOuterClass.CallAvailabilityStatus
                     .parseFrom(msg.bodyBytes()).callAvailable
                 log.i("car call availability: $available")
                 callbacks.onCallAvailability(this, available)
@@ -604,7 +607,7 @@ class AapSession(
         phone.mediumIcon?.let { req.mediumIcon = com.google.protobuf.ByteString.copyFrom(it) }
         phone.largeIcon?.let { req.largeIcon = com.google.protobuf.ByteString.copyFrom(it) }
         if (headUnitAtLeast(1, 6)) phone.instanceId?.let {
-            req.setPhoneInfo(aap_protobuf.shared.PhoneInfoOuterClass.PhoneInfo.newBuilder().setInstanceId(it))
+            req.setPhoneInfo(PhoneInfoOuterClass.PhoneInfo.newBuilder().setInstanceId(it))
         }
         sendControl(ControlMsg.SERVICE_DISCOVERY_REQUEST, req.build())
         schedule({

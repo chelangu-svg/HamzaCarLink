@@ -41,6 +41,7 @@ class CarAALinkApplication : Application() {
         // silently didn't take (older APK still running). Stamping the
         // exact build identity at startup removes that ambiguity for good.
         logger.log("CarAALinkApplication.onCreate build=${dev.caraalink.BuildConfig.GIT_SHA} versionName=${dev.caraalink.BuildConfig.VERSION_NAME}")
+        dev.caraalink.carplay.CarPlayOutput.restore(this)
         val androidAuto = runCatching {
             packageManager.getPackageInfo("com.google.android.projection.gearhead", 0).let { "${it.versionName} (${it.longVersionCode})" }
         }.getOrDefault("not installed")
