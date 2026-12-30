@@ -25,20 +25,20 @@ class Route(val activity: String? = null, val action: String? = null, val uri: S
  * 小米、OPPO 的入口打开后服务自己就起来，说 CarLife 4.1。其它几家要用户在它们的无线 CarLife 页面里
  * 点一下“开始连接”（[guide]），说哪个版本也不确定，由 CarLifeClient 自动识别。
  */
-enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null) {
-    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity"))),
-    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity"))),
+enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null, val brand: String? = null) {
+    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity")), brand = "小米、红米"),
+    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity")), brand = "OPPO、一加、真我"),
     VIVO(SourceId.VIVO_JOVI, "Jovi InCar", "com.vivo.carlauncher", listOf(
         Route(action = "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
         Route("com.vivo.connectguide.activity.connect.CarLifeWlanConnectActivity", "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
         Route(action = Intent.ACTION_VIEW, uri = JOVI_LINK),
         Route(action = Intent.ACTION_VIEW, uri = JOVI_LINK, pkg = "com.vivo.car.networking"),
         Route(action = "vivo.carlauncher.intent.action.WIRELESS_CONNECT_GUIDE"),
-    ), "选择“百度 CarLife+”的无线连接，点“开始连接”，然后停在那一页等画面出来。按钮是灰的就先打开 WLAN。"),
+    ), "选择“百度 CarLife+”的无线连接，点“开始连接”，然后停在那一页等画面出来。按钮是灰的就先打开 WLAN。", "vivo、iQOO"),
     HONOR(SourceId.HONOR_AUTO, "荣耀车联", "com.hihonor.auto", listOf(
         Route("com.hihonor.auto.settings.ManagerActivity", "com.hihonor.auto.action.CAR_LIFE_MANAGER_VIEW"),
         Route(action = "com.hihonor.auto.action.CAR_LIFE_MANAGER_VIEW"),
-    ), "依次点 连接车辆 → 我的车支持 CarLife → 无线 WLAN 连接 → 开始连接，然后停在那一页等画面出来。"),
+    ), "依次点 连接车辆 → 我的车支持 CarLife → 无线 WLAN 连接 → 开始连接，然后停在那一页等画面出来。", "荣耀"),
     SAMSUNG(SourceId.SAMSUNG_CARLINK, "三星 Carlink", "com.samsung.android.carlink", listOf(
         Route("com.samsung.android.carlink.setting.activity.carlife.CarLifeConnectCarActivity"),
     ), "选择无线 CarLife，点“开始连接”，然后停在那一页等画面出来。"),
@@ -60,7 +60,7 @@ object CarLifeLauncher {
                 app.guided -> "实验功能，每次要在手机上点一下“开始连接”"
                 else -> "手机自带，投屏时手机可以照常用"
             }
-            MISSING -> if (app == CarLifeApp.OPPO) "OPPO、一加、真我手机自带，这台手机没有" else "这台手机没有安装 ${app.label}"
+            MISSING -> app.brand?.let { "$it 手机自带，这台手机没有" } ?: "这台手机没有安装 ${app.label}"
             DISABLED -> "${app.label} 已被停用，请在系统设置里启用"
             NO_ENTRY -> "当前 ${app.label} 版本没有可用的本机接入口"
         }

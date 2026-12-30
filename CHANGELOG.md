@@ -4,6 +4,7 @@
 
 - 新增输出“无线 CarLink”（实验）：连接支持 ICCOA CarLink 的车机，画面、声音和触摸都走无线，输入车机上的六位配对码即可，不需要 Root
 - 新增输出“自动”，新安装默认使用：插着线时按车机自动选亿连、QDLink 或 Android Auto，没插线时在附近找亿连和 CarLink 车机。CarPlay 仍要手动选
+- 来源列表固定显示荣耀车联和 vivo Jovi InCar，手机上没有时会说明原因
 - “附近的车机”把亿连和 CarLink 车机放在同一个列表里
 - 有线 CarPlay（实验，需要 Root）：增加 OPPO Find N3 的内核组件（内核 5.15.197，ColorOS 17.0.0.100），和小米 MIX Flip 2 的各自独立，互不影响
 - 有线 CarPlay（实验）：没有专用组件的手机，改用系统自带的 USB 功能，不加载内核组件，可以试更多机型

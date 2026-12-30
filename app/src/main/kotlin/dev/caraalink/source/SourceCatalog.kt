@@ -10,8 +10,8 @@ object SourceCatalog {
     fun list(context: Context): List<Entry> = buildList {
         for (app in CarLifeApp.entries) {
             val state = CarLifeLauncher.check(context, app)
-            // 小米和 OPPO 是主要支持的两家，没装也列出来并说明原因；其它品牌没装就不出现。
-            if (state == CarLifeLauncher.Availability.MISSING && app != CarLifeApp.XIAOMI && app != CarLifeApp.OPPO) continue
+            // 手机品牌自带的四家，没有也列出来并说明原因，免得以为不支持；其它的没装就不出现。
+            if (state == CarLifeLauncher.Availability.MISSING && app.brand == null) continue
             add(Entry(app.source, state == CarLifeLauncher.Availability.READY, state.note(app)))
         }
         val maps = AppSource.installed(context, AppSource.GOOGLE_MAPS)

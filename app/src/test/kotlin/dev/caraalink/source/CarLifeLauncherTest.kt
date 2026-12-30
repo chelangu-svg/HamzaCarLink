@@ -28,10 +28,13 @@ class CarLifeLauncherTest {
         if (action != null) pm.addIntentFilterForActivity(name, IntentFilter(action).apply { addCategory(Intent.CATEGORY_DEFAULT) })
     }
 
-    @Test fun `brands that are not installed stay out of the list`() {
-        val ids = SourceCatalog.list(context).map { it.id }
-        assertTrue(SourceId.CARWITH in ids)
-        assertTrue(listOf(SourceId.VIVO_JOVI, SourceId.HONOR_AUTO, SourceId.SAMSUNG_CARLINK, SourceId.BAIDU_CARLIFE).none { it in ids })
+    @Test fun `phone brands are always listed with a reason and the rest only when installed`() {
+        val list = SourceCatalog.list(context)
+        for (id in listOf(SourceId.CARWITH, SourceId.OPPO_CAR, SourceId.VIVO_JOVI, SourceId.HONOR_AUTO)) {
+            val entry = list.first { it.id == id }
+            assertTrue(!entry.ready && "手机自带，这台手机没有" in entry.note)
+        }
+        assertTrue(list.none { it.id == SourceId.SAMSUNG_CARLINK || it.id == SourceId.BAIDU_CARLIFE })
     }
 
     @Test fun `oppo is always listed and becomes selectable when the phone has it`() {
