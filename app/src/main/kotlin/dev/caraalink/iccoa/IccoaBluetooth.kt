@@ -23,11 +23,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import dev.caraalink.wireless.NearbyDevice
-import org.aionlink.iccoa.AdvertisementEvidence
-import org.aionlink.iccoa.BootstrapDelivery
-import org.aionlink.iccoa.ClientInfo
-import org.aionlink.iccoa.ServerInfo
-import org.aionlink.iccoa.ServerInfoException
 import java.util.UUID
 
 /** 查找正在广播 CarLink 服务的车机。只看广播里的服务编号，不连接任何设备。 */
@@ -56,7 +51,7 @@ class IccoaScanner(private val context: Context, private val log: (String) -> Un
     fun start() {
         if (running || !hasPermissions(context) || adapter?.isEnabled != true) return
         running = true
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(AdvertisementEvidence.ADVERTISED_SERVICE)).build()
+        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(ADVERTISED_SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         try {
             adapter.bluetoothLeScanner?.startScan(listOf(filter), settings, callback)
@@ -84,7 +79,7 @@ class IccoaScanner(private val context: Context, private val log: (String) -> Un
 @SuppressLint("MissingPermission")
 class IccoaBootstrap(
     private val context: Context, private val log: (String) -> Unit,
-    private val onServer: (ServerInfo) -> Unit, private val onFailed: (String) -> Unit,
+    private val onServer: (CarNetwork) -> Unit, private val onFailed: (String) -> Unit,
 ) {
     private enum class Stage { CONNECTING, MTU, SERVICES, SUBSCRIBING, WRITING, WAITING, DONE }
     private val main = Handler(Looper.getMainLooper())
@@ -93,11 +88,12 @@ class IccoaBootstrap(
     private var payload: ByteArray? = null
     private var mtu = 23
     private var tx: BluetoothGattCharacteristic? = null
-    private val delivery = BootstrapDelivery()
+    /** 车机的回应可能抢在写入确认之前到达，两样都齐了才往下走。 */
+    private var response: CarNetwork? = null
     private val timeout = Runnable { fail("车机没有回应配对信息（停在 $stage）。请确认车机停在 CarLink 连接页面，再试一次") }
 
-    fun start(address: String, info: ClientInfo) {
-        payload = info.encode()
+    fun start(address: String, info: ByteArray) {
+        payload = info
         main.postDelayed(timeout, 30_000)
         try {
             val device = context.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
@@ -111,7 +107,7 @@ class IccoaBootstrap(
         stage = Stage.DONE
         main.removeCallbacks(timeout)
         payload?.fill(0); payload = null
-        delivery.clear()
+        response = null
         val link = gatt; gatt = null
         try { link?.disconnect(); link?.close() } catch (_: SecurityException) { }
     }
@@ -148,9 +144,9 @@ class IccoaBootstrap(
         }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = on(g) {
             if (stage != Stage.SERVICES) return@on
-            val service = g.getService(UUID.fromString(AdvertisementEvidence.GATT_SERVICE))
-            val client = service?.getCharacteristic(UUID.fromString(AdvertisementEvidence.CLIENT_INFO))
-            val server = service?.getCharacteristic(UUID.fromString(AdvertisementEvidence.SERVER_INFO))
+            val service = g.getService(UUID.fromString(GATT_SERVICE))
+            val client = service?.getCharacteristic(UUID.fromString(CLIENT_INFO))
+            val server = service?.getCharacteristic(UUID.fromString(SERVER_INFO))
             if (status != BluetoothGatt.GATT_SUCCESS || client == null || server == null) return@on fail("这台车机没有提供 CarLink 配对服务")
             if ((payload?.size ?: 0) > minOf(512, mtu - 3)) return@on fail("蓝牙数据包太小（$mtu），无法发送配对信息")
             tx = client
@@ -174,7 +170,7 @@ class IccoaBootstrap(
             if (status != BluetoothGatt.GATT_SUCCESS) return@on fail("车机没有收下配对信息（$status）")
             payload?.fill(0); payload = null
             next(Stage.WAITING)
-            delivery.acknowledge()?.let(::accept)
+            response?.let(::accept)
         }
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) = receive(g, c, value)
         @Deprecated("Android 12 及以下")
@@ -183,15 +179,16 @@ class IccoaBootstrap(
             if (Build.VERSION.SDK_INT < 33) receive(g, c, c.value ?: ByteArray(0))
         }
         private fun receive(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            if (c.uuid != UUID.fromString(AdvertisementEvidence.SERVER_INFO)) return
+            if (c.uuid != UUID.fromString(SERVER_INFO)) return
             val copy = value.copyOf()
             on(g) {
                 if (stage != Stage.WRITING && stage != Stage.WAITING) return@on
-                val info = try { ServerInfo.parseForNetwork(copy) } catch (e: ServerInfoException) {
+                val info = try { IccoaLink.serverInfo(copy) } catch (e: IllegalArgumentException) {
                     // 只记录哪一项不对，内容里有 Wi-Fi 密码。
-                    return@on fail("车机返回的网络信息无法识别（${e.fault}）")
+                    return@on fail("车机返回的网络信息无法识别（${e.message}）")
                 } finally { copy.fill(0) }
-                delivery.response(info)?.let(::accept)
+                response = info
+                if (stage == Stage.WAITING) accept(info)
             }
         }
     }
@@ -211,11 +208,16 @@ class IccoaBootstrap(
         if (!ok) fail("手机没能发出配对信息，请重试")
     }
 
-    private fun accept(info: ServerInfo) {
-        log("bootstrap done: network mode ${info.mode}, ${info.frequency} MHz")
+    private fun accept(info: CarNetwork) {
+        log("bootstrap done: hotspot=${info.hotspot}, ${info.frequency} MHz")
         cancel()
         onServer(info)
     }
 
     private companion object { val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb") }
 }
+
+private const val ADVERTISED_SERVICE = "0000fcfb-0000-1000-8000-00805f9b34fb"
+private const val GATT_SERVICE = "2abcc850-9935-4f8a-ba84-123456789100"
+private const val CLIENT_INFO = "2abcc850-9935-4f8a-ba84-123456789101"
+private const val SERVER_INFO = "2abcc850-9935-4f8a-ba84-123456789102"

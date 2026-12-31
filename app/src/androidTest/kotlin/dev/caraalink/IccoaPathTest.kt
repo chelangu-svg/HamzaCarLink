@@ -23,7 +23,6 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -35,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class IccoaPathTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val context: Context = inst.targetContext
-    private val host = InetAddress.getByName("127.0.0.1") as Inet4Address
+    private val host = InetAddress.getByName("127.0.0.1") 
     private val key = ByteArray(16) { (it * 7).toByte() }
     private val ports = List(5) { ServerSocket(0) }.map { s -> s.localPort.also { s.close() } }.let { IccoaPorts(it[0], it[1], it[2], it[3], it[4]) }
     private var session: IccoaSession? = null
@@ -113,7 +112,7 @@ class IccoaPathTest {
         AppSettings.setTouchCalibration(context, dev.caraalink.link.TouchCalibration.IDENTITY)
         inst.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val s = IccoaSession(context, "", "", source, ports) { ended = it }.also { session = it }
-        s.onAuthenticated(host, key.copyOf())
+        s.onAuthenticated("127.0.0.1", key.copyOf())
         val control = Socket(host, ports.control).also { open += it }
         Thread { runCatching { val b = ByteArray(4096); while (control.getInputStream().read(b) >= 0) Unit } }.start()
         Thread {

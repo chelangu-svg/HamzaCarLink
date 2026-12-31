@@ -133,11 +133,11 @@ class CarLifeClient(
     fun key(code: Int) = CarLifeNative.key(id, code)
 
     /** Rust 按名字调用这些方法，改名时两边要一起改。 */
-    private inner class Events {
-        fun state(value: Int, detail: String?) { state = CarLifeState.entries[value]; listener.onState(state, detail) }
-        fun source(width: Int, height: Int, fps: Int) = listener.onSource(width, height, fps)
-        fun video(data: ByteArray, key: Boolean) = listener.onVideo(AccessUnit(data, key))
-        fun audio(lane: Int, kind: Int, rate: Int, channels: Int, data: ByteArray?) {
+    private inner class Events : CarLifeCallbacks {
+        override fun state(value: Int, detail: String?) { state = CarLifeState.entries[value]; listener.onState(state, detail) }
+        override fun source(width: Int, height: Int, fps: Int) = listener.onSource(width, height, fps)
+        override fun video(data: ByteArray, key: Boolean) = listener.onVideo(AccessUnit(data, key))
+        override fun audio(lane: Int, kind: Int, rate: Int, channels: Int, data: ByteArray?) {
             val from = AudioLane.entries[lane]
             listener.onAudio(when (kind) {
                 0 -> AudioEvent.Init(from, rate, channels)
@@ -147,17 +147,28 @@ class CarLifeClient(
                 else -> AudioEvent.Resume(from)
             })
         }
-        fun listenerMissing(waitedMs: Long) = listener.onListenerMissing(waitedMs)
-        fun goToDesktop() = listener.onGoToDesktop()
-        fun roundEnded(reason: String) = listener.onRoundEnded(reason)
-        fun log(line: String) = this@CarLifeClient.log.invoke(line)
+        override fun listenerMissing(waitedMs: Long) = listener.onListenerMissing(waitedMs)
+        override fun goToDesktop() = listener.onGoToDesktop()
+        override fun roundEnded(reason: String) = listener.onRoundEnded(reason)
+        override fun log(line: String) = this@CarLifeClient.log.invoke(line)
     }
+}
+
+internal interface CarLifeCallbacks {
+    fun state(value: Int, detail: String?)
+    fun source(width: Int, height: Int, fps: Int)
+    fun video(data: ByteArray, key: Boolean)
+    fun audio(lane: Int, kind: Int, rate: Int, channels: Int, data: ByteArray?)
+    fun listenerMissing(waitedMs: Long)
+    fun goToDesktop()
+    fun roundEnded(reason: String)
+    fun log(line: String)
 }
 
 internal object CarLifeNative {
     init { System.loadLibrary("hamza_core") }
 
-    @JvmStatic external fun create(events: Any, video: IntArray, ports: IntArray, texts: Array<String>, timing: LongArray, probe: Boolean): Long
+    @JvmStatic external fun create(events: CarLifeCallbacks, video: IntArray, ports: IntArray, texts: Array<String>, timing: LongArray, probe: Boolean): Long
     @JvmStatic external fun start(id: Long)
     @JvmStatic external fun stop(id: Long)
     @JvmStatic external fun keyFrame(id: Long)

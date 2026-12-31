@@ -41,10 +41,13 @@ fn varint(b: &[u8], at: &mut usize) -> Option<u64> {
 }
 
 impl<'a> Reader<'a> {
+    /// 整条消息是否能完整解析。
+    pub fn complete(b: &'a [u8]) -> bool { Self::scan(b).1 == b.len() }
     /// 截断或损坏的尾部直接丢弃，已解析的字段仍然有效。
-    pub fn parse(b: &'a [u8]) -> Self {
+    pub fn parse(b: &'a [u8]) -> Self { Self::scan(b).0 }
+    fn scan(b: &'a [u8]) -> (Self, usize) {
         let mut out = Vec::new();
-        let mut i = 0;
+        let (mut i, mut good) = (0, 0);
         while i < b.len() {
             let Some(tag) = varint(b, &mut i) else { break };
             let fixed = |i: &mut usize, n: usize| { let s = b.get(*i..*i + n)?; *i += n; Some(Value::Bytes(s)) };
@@ -57,8 +60,9 @@ impl<'a> Reader<'a> {
             };
             let Some(value) = value else { break };
             out.push(((tag >> 3) as u32, value));
+            good = i;
         }
-        Reader(out)
+        (Reader(out), good)
     }
     fn all(&self, field: u32) -> impl Iterator<Item = &Value<'a>> { self.0.iter().filter(move |(f, _)| *f == field).map(|(_, v)| v) }
     pub fn int(&self, field: u32) -> Option<i32> { self.all(field).find_map(|v| if let Value::Int(n) = v { Some(*n as i32) } else { None }) }

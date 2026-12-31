@@ -19,14 +19,8 @@
 -keep class * implements io.github.hypercar.core.RustCoreBridge$CarWithCanvasValidator { *; }
 -keep class * implements io.github.hypercar.core.RustCoreBridge$YadeaSourceListener { *; }
 
-# ---- SPIKE-P0：调试控制台/探针（P0 结束后连同 spike 包一起删） ----
--keep class io.github.hypercar.spike.** { *; }
-
-# ---- Wired USB CarPlay (app_process64 entry point WiredAudioHelper + Root shell binders) ----
--keep class io.github.hypercar.wired.** { *; }
-
-# ---- P1：自绘车机首页 / 音乐通知监听（manifest 组件 + Compose） ----
--keep class io.github.hypercar.carui.** { *; }
+# ---- Shizuku 按类名启动的 Shell 服务 ----
+-keep class io.github.hypercar.spike.SpikeShellService { *; }
 
 # ---- Shizuku（binder 反射 + provider）----
 -keep class dev.rikka.shizuku.** { *; }
@@ -34,8 +28,6 @@
 
 # ---- Kotlin / 注解 ----
 -dontwarn org.jetbrains.annotations.**
--keep class kotlin.Metadata { *; }
--keepattributes Signature,InnerClasses,EnclosingMethod
 
 # R8 8.5.2 can merge a resumed local of this coroutine as Object and emit an
 # invalid direct field read. Preserve optimization elsewhere in the app.

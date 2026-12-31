@@ -1,102 +1,75 @@
-// 来自 AionLink Open（https://github.com/codepdbh/aionlink-open，GPL-3.0-or-later）的 AudioCapture.kt，2026-12 只取编码部分。
+// 改写自 AionLink Open（https://github.com/codepdbh/aionlink-open，GPL-3.0-or-later）的 AudioCapture.kt，2026-12 只保留编码部分。
 package dev.caraalink.iccoa
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import org.aionlink.projection.TsRtpStreamer
 
-/**
- * Encodes 48 kHz stereo PCM16 from [read] into AAC-LC frames with ADTS headers. [read] fills the array from its
- * start with at most the given number of bytes and returns the count, 0 when nothing arrived, or negative on error.
- * [read] gets a heap array, never codec memory: it may block (a pipe) while [close] releases the codec, and a
- * native copy into a released codec buffer crashes the process (SIGSEGV seen on 2026-11-09 with the bridge pipe).
- */
-class AacPump(
-    private val read: (ByteArray, Int) -> Int,
-    private val onFrame: (ByteArray, Long) -> Unit,
-    private val onError: (String) -> Unit,
-    private val onLevel: (Int) -> Unit = {},
-) : AutoCloseable {
-    companion object { const val SAMPLE_RATE = 48000; const val CHANNELS = 2; const val LEVEL_REPORT_MS = 5000L; const val CHUNK_BYTES = 4096 }
+/** 从 [link] 取混好的 48 kHz 立体声，用系统编码器压成 AAC-LC，再交回 [link] 发给车机。 */
+class AacPump(private val link: IccoaLink, private val onError: (String) -> Unit) : AutoCloseable {
     @Volatile private var running = false
     private var codec: MediaCodec? = null
-    /** Held while touching codec buffers and while releasing the codec, so neither copy runs on freed memory. */
+    /** 读写编码器缓冲区和释放编码器都要拿着它，不然会写到已释放的内存。 */
     private val lock = Any()
 
     fun start() {
-        val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, SAMPLE_RATE, CHANNELS).apply {
+        val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
         }
         val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        codec = encoder
         encoder.configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoder.start()
-        codec = encoder
         running = true
-        Thread({ feed(encoder) }, "iccoa-audio-in").apply { isDaemon = true; start() }
-        Thread({ drain(encoder) }, "iccoa-audio-out").apply { isDaemon = true; start() }
+        thread("iccoa-audio-in") { feed(encoder) }
+        thread("iccoa-audio-out") { drain(encoder) }
     }
 
+    private fun thread(name: String, body: () -> Unit) = Thread({
+        try { while (running) body() } catch (e: Exception) { if (running) onError("$name ${e.javaClass.simpleName}") }
+    }, name).apply { isDaemon = true; start() }
+
     private fun feed(encoder: MediaCodec) {
-        val bytesPerSecond = SAMPLE_RATE * CHANNELS * 2L
-        val chunk = ByteArray(CHUNK_BYTES)
-        var peak = 0
-        var reportedAt = System.currentTimeMillis()
-        try {
-            while (running) {
-                val count = read(chunk, CHUNK_BYTES)
-                if (!running) return
-                if (count < 0) { if (running) onError("AUDIO_IN_FIN"); return }
-                if (count == 0) { Thread.sleep(5); continue }
-                for (i in 0 until count / 2) {
-                    val sample = (chunk[2 * i].toInt() and 0xff) or (chunk[2 * i + 1].toInt() shl 8)
-                    peak = maxOf(peak, kotlin.math.abs(sample.toShort().toInt()))
-                }
-                val now = System.currentTimeMillis()
-                if (now - reportedAt >= LEVEL_REPORT_MS) { onLevel(peak * 100 / 32768); peak = 0; reportedAt = now }
-                // Timestamp of the first sample in this chunk, on the same monotonic clock as the video encoder.
-                val ptsUs = System.nanoTime() / 1000 - count * 1_000_000L / bytesPerSecond
-                var offset = 0
-                while (offset < count && running) {
-                    val index = encoder.dequeueInputBuffer(20_000)
-                    if (index < 0) continue
-                    synchronized(lock) {
-                        if (!running) return
-                        val buffer = encoder.getInputBuffer(index) ?: return@synchronized
-                        buffer.clear()
-                        val size = minOf(buffer.remaining(), count - offset)
-                        buffer.put(chunk, offset, size)
-                        encoder.queueInputBuffer(index, 0, size, ptsUs + offset * 1_000_000L / bytesPerSecond, 0)
-                        offset += size
-                    }
+        val slice = ByteArray(IccoaLink.AUDIO_SLICE)
+        while (running) {
+            val count = link.readAudio(slice)
+            if (count == 0) { Thread.sleep(5); continue }
+            // 这一段第一个采样的时间，每毫秒 192 字节。
+            val pts = System.nanoTime() / 1000 - count * 1000L / 192
+            var offset = 0
+            while (offset < count && running) {
+                val index = encoder.dequeueInputBuffer(20_000)
+                if (index < 0) continue
+                synchronized(lock) {
+                    if (!running) return
+                    val buffer = encoder.getInputBuffer(index) ?: return@synchronized
+                    buffer.clear()
+                    val size = minOf(buffer.remaining(), count - offset)
+                    buffer.put(slice, offset, size)
+                    encoder.queueInputBuffer(index, 0, size, pts + offset * 1000L / 192, 0)
+                    offset += size
                 }
             }
-        } catch (error: Exception) { if (running) onError("AUDIO_IN_${error.javaClass.simpleName}") }
+        }
     }
 
     private fun drain(encoder: MediaCodec) {
         val info = MediaCodec.BufferInfo()
-        try {
-            while (running) {
-                val index = encoder.dequeueOutputBuffer(info, 50_000)
-                if (index < 0) continue
-                val frame = synchronized(lock) {
-                    if (!running) return
-                    val buffer = encoder.getOutputBuffer(index)
-                    val copy = if (buffer != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        ByteArray(7 + info.size).also {
-                            System.arraycopy(TsRtpStreamer.adtsHeader(info.size), 0, it, 0, 7)
-                            buffer.position(info.offset); buffer.get(it, 7, info.size)
-                        }
-                    } else null
-                    encoder.releaseOutputBuffer(index, false)
-                    copy
-                }
-                frame?.let { onFrame(it, info.presentationTimeUs) }
+        while (running) {
+            val index = encoder.dequeueOutputBuffer(info, 50_000)
+            if (index < 0) continue
+            val frame = synchronized(lock) {
+                if (!running) return
+                val buffer = encoder.getOutputBuffer(index)
+                val copy = if (buffer != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0)
+                    ByteArray(info.size).also { buffer.position(info.offset); buffer.get(it) } else null
+                encoder.releaseOutputBuffer(index, false)
+                copy
             }
-        } catch (error: Exception) { if (running) onError("AUDIO_OUT_${error.javaClass.simpleName}") }
+            if (frame != null) link.audioFrame(frame, System.nanoTime() / 1000 - info.presentationTimeUs)
+        }
     }
 
     override fun close() {

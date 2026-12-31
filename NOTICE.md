@@ -6,11 +6,11 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 |---|---|---|---|
 | [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。CarBitLink / QDLink 协议、USB 与无线传输、编码器、Android Auto 会话沿用其代码；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
 | [CarAALink](https://github.com/JObersi10/CarAALink) | JObersi10 | 随 AA-Bridge | AA-Bridge 的上游 |
-| [HyperCar](https://github.com/fw867/hypercar) | fw867 | GPL-3.0 | `carlife` 模块的 CarLife 4.1 协议细节与状态机，用 Kotlin 重新实现 |
+| [HyperCar](https://github.com/fw867/hypercar) | fw867 | GPL-3.0 | CarLife 4.1 协议细节与状态机，用 Rust 重新实现（`rust/src/carlife/`） |
 | [AARE](https://github.com/prototux/AARE) | prototux 及贡献者 | GPL-3.0-or-later | `aap/`：Android Auto 手机端协议，取自提交 9a82bb0，去掉无线部分并做了小改；其中 protobuf 定义来自 aasdk。`app` 里的触摸坐标判定规则也来自它 |
 | [hypercar-wired](https://github.com/wenhelinlu/hypercar-wired) | wenhelinlu，基于 fw867 的 HyperCar | GPL-3.0 | `hypercar/`：CarPlay 输出（无线和有线），整套取自提交 2e60435。2026-12-30 起的改动：改为按需启动的模块，去掉更新检查、关于页、公开反馈入口、电动车和浏览器投屏服务，以及通讯录、通话记录、拨号权限；界面名称改为 HamzaCarLink |
 | [carplay-usb-bridge](https://github.com/wenhelinlu/carplay-usb-bridge) | wenhelinlu | 内核模块 GPL-2.0，用户态程序 GPL-3.0 | `carplay-usb/`：有线 CarPlay 的 Root 组件源码，取自提交 b11fc05。改动：包名，以及安装和加载前核对内核版本 |
-| [AionLink Open](https://github.com/codepdbh/aionlink-open) | codepdbh | GPL-3.0-or-later | `iccoa/`：ICCOA CarLink 手机端协议，取自提交 0c999df（v0.42），改了对外名称；`app` 的 `iccoa/` 里蓝牙配对、Wi-Fi 直连、会话流程和声音编码改写自它 |
+| [AionLink Open](https://github.com/codepdbh/aionlink-open) | codepdbh | GPL-3.0-or-later | ICCOA CarLink 手机端协议，参照提交 0c999df（v0.42）用 Rust 重写（`rust/src/iccoa/`），`iccoa/src/sharedTest` 保留原来的加密和帧格式代码作测试对照；`app` 的 `iccoa/` 里蓝牙配对、Wi-Fi 直连、会话流程和声音编码改写自它 |
 | [OPPO 内核源码](https://github.com/oppo-source) | OPPO 及 Linux 内核贡献者 | GPL-2.0 | 编译 Find N3 的内核组件时使用其头文件和接口校验值，源码不包含在本仓库 |
 | [mcarplay](https://github.com/wangxso/mcarplay)（v0.1.9-test.5） | Copyright (c) 2026 lizhihua | MIT | 有线 CarPlay 不用内核组件的方式、USB 接口查找与退回、按用户操作请求屏幕，参照它的做法用 Rust 和脚本重写；许可全文见 [licenses/mcarplay-MIT.txt](licenses/mcarplay-MIT.txt) |
 | [CarPToCarL](https://github.com/jjuugk/CarPToCarL) / [CarDeck](https://github.com/shaonialife/cardeck) | 各自作者 | MIT | 仅参考其公开的 CarPlay 实测记录，没有使用其代码 |

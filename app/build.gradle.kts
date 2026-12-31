@@ -36,6 +36,9 @@ android {
     sourceSets["test"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
     sourceSets["androidTest"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
 
+    // 替身 CarLink 车机用的加密和帧格式。
+    sourceSets["androidTest"].kotlin.srcDir("../iccoa/src/sharedTest/kotlin")
+
     sourceSets["debug"].jniLibs.srcDir(rootProject.layout.buildDirectory.dir("rust/rustDebug"))
     sourceSets["release"].jniLibs.srcDir(rootProject.layout.buildDirectory.dir("rust/rustRelease"))
 
@@ -69,7 +72,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles("proguard-rules.pro")
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 没有配置正式签名时退回仓库自带的调试签名，编出来就能直接安装。
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }

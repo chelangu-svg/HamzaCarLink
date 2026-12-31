@@ -9,48 +9,41 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.MacAddress
+import android.net.Network
 import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import org.aionlink.iccoa.NetworkMode
-import org.aionlink.iccoa.PlatformP2pAddress
-import org.aionlink.iccoa.ServerInfo
-import org.aionlink.wifi.ExperimentalAuthExchange
-import org.aionlink.wifi.P2pSourceAddress
-import java.net.Inet4Address
+import android.os.ParcelFileDescriptor
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
 
 /**
  * 加入车机的 Wi-Fi 直连并完成配对认证。不改动手机的 Wi-Fi 设置，也不会断开别的直连。
- * 回调都在主线程，只有 [onAuthenticated] 在认证线程，因为监听端口必须先于确认消息准备好。
+ * 回调都在主线程。
  */
 @SuppressLint("MissingPermission")
 class IccoaNetwork(
-    private val context: Context, private val log: (String) -> Unit,
-    private val onAuthenticated: (Inet4Address, ByteArray) -> Unit, private val onFailed: (String) -> Unit,
+    private val context: Context, private val log: (String) -> Unit, private val onFailed: (String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(WifiP2pManager::class.java)
     private val wifi = context.getSystemService(WifiManager::class.java)
     private var channel: WifiP2pManager.Channel? = null
-    private var target: ServerInfo? = null
+    private var target: CarNetwork? = null
     private var onJoined: (() -> Unit)? = null
     private var owner: InetAddress? = null
     private var interfaceName: String? = null
     private var submitted = false
     private var registered = false
     @Volatile private var closed = false
-    private var socket: Socket? = null
+    @Volatile private var network: Network? = null
     private var timeout: Runnable? = null
 
     /** 先确认手机能用 Wi-Fi 直连，并取得要告诉车机的本机信息。 */
-    fun prepare(onReady: (address: PlatformP2pAddress, fiveGhz: Boolean) -> Unit) {
+    fun prepare(onReady: (address: String, fiveGhz: Boolean) -> Unit) {
         if (manager == null || wifi?.isWifiEnabled != true) return fail("请先打开手机的 Wi-Fi，不必加入任何网络")
         arm(10_000, "手机的 Wi-Fi 直连没有响应，请开关一次 Wi-Fi 再试")
         try {
@@ -62,18 +55,16 @@ class IccoaNetwork(
                 manager.requestDeviceInfo(c) { device ->
                     if (closed) return@requestDeviceInfo
                     disarm()
-                    val address = PlatformP2pAddress.fromPlatform(device?.deviceAddress)
-                    log("p2p identity: ${address.disclosure}")
-                    onReady(address, wifi.is5GHzBandSupported)
+                    onReady(device?.deviceAddress.orEmpty(), wifi.is5GHzBandSupported)
                 }
             }
         } catch (_: SecurityException) { fail("缺少“附近的设备”权限") }
     }
 
-    fun join(info: ServerInfo, onJoined: () -> Unit) {
+    fun join(info: CarNetwork, onJoined: () -> Unit) {
         val c = channel ?: return
         // 热点方式没有可参照的实车记录，不能假装支持。
-        if (info.mode != NetworkMode.P2P) return fail("这台车机要求用热点方式连接，目前只支持 Wi-Fi 直连")
+        if (info.hotspot) return fail("这台车机要求用热点方式连接，目前只支持 Wi-Fi 直连")
         target = info
         this.onJoined = onJoined
         arm(45_000, "没能加入车机的 Wi-Fi 直连。手机上如果弹出连接提示，请点接受")
@@ -126,19 +117,17 @@ class IccoaNetwork(
         } catch (_: SecurityException) { fail("“附近的设备”权限被收回") }
     }
 
-    /** [pin] 用完即清零。 */
-    fun authenticate(pin: ByteArray, clientId: String) {
-        val host = owner ?: return
+    /** 在组好的直连网络上认证。[pin] 用完即清零。 */
+    fun authenticate(link: IccoaLink, pin: ByteArray, clientId: String) {
+        val host = owner?.hostAddress ?: return
         val name = interfaceName
         Thread({
             // 分配地址可能比组网晚一点。
-            var source: InetAddress? = null
+            var source: String? = null
             val until = System.nanoTime() + 5_000_000_000
             while (source == null && !closed && System.nanoTime() < until) {
                 source = runCatching {
-                    P2pSourceAddress.select(host, NetworkInterface.getByName(name)?.interfaceAddresses.orEmpty().mapNotNull { a ->
-                        a.address?.let { P2pSourceAddress.Candidate(it, a.networkPrefixLength.toInt()) }
-                    })
+                    IccoaLink.sourceAddress(host, NetworkInterface.getByName(name)?.interfaceAddresses.orEmpty().map { "${it.address?.hostAddress}/${it.networkPrefixLength}" })
                 }.getOrNull()
                 if (source == null) Thread.sleep(200)
             }
@@ -148,22 +137,22 @@ class IccoaNetwork(
                 return@Thread
             }
             @Suppress("DEPRECATION")
-            val network = context.getSystemService(ConnectivityManager::class.java).let { cm ->
+            network = context.getSystemService(ConnectivityManager::class.java).let { cm ->
                 runCatching { cm.allNetworks.firstOrNull { cm.getLinkProperties(it)?.interfaceName == name } }.getOrNull()
             }
-            val s = Socket().also { socket = it }
-            var accepted = false
-            val result = ExperimentalAuthExchange.run(s, host, AUTH_PORT, pin, clientId.toByteArray(Charsets.US_ASCII), Build.MODEL.take(20).ifBlank { "Android" },
-                onAuthenticated = { local, key ->
-                    if (closed) key.fill(0) else { accepted = true; onAuthenticated(local, key) }
-                }) { if (network != null) network.bindSocket(it) else it.bind(InetSocketAddress(source, 0)) }
-            socket = null
+            val result = link.authenticate(host, source, pin, clientId, Build.MODEL.take(20).ifBlank { "Android" })
             main.post {
                 if (closed) return@post
                 log("auth: $result")
-                if (!accepted || "CONFIRM_SENT" !in result) fail(explain(result))
+                if ("CONFIRM_SENT" !in result) fail(explain(result))
             }
         }, "iccoa-auth").apply { isDaemon = true; start() }
+    }
+
+    /** 让认证用的套接字走直连网络。[fd] 归 Rust 所有，这里只借用一个副本。 */
+    fun bind(fd: Int): Boolean {
+        val n = network ?: return false
+        return runCatching { ParcelFileDescriptor.fromFd(fd).use { n.bindSocket(it.fileDescriptor) } }.isSuccess
     }
 
     private fun arm(ms: Long, message: String) {
@@ -183,7 +172,6 @@ class IccoaNetwork(
         if (closed) return
         closed = true
         disarm()
-        runCatching { socket?.close() }
         if (registered) runCatching { context.unregisterReceiver(receiver) }
         val c = channel ?: return
         channel = null
@@ -196,12 +184,10 @@ class IccoaNetwork(
     }
 
     companion object {
-        private const val AUTH_PORT = 57209
-
         internal fun explain(result: String) = when {
             "BAD_PROOF" in result -> "配对码不对，请看车机上当前显示的六位数字"
-            "resultado=4" in result -> "车机不接受这种投屏方式"
-            Regex("resultado=(\\d|OTHER)").containsMatchIn(result) && "resultado=0" !in result -> "车机拒绝了配对，请核对车机上当前显示的六位数字"
+            "result=4" in result -> "车机不接受这种投屏方式"
+            Regex("result=(\\d|OTHER)").containsMatchIn(result) && "result=0" !in result -> "车机拒绝了配对，请核对车机上当前显示的六位数字"
             "TIMEOUT" in result || "CLOSED" in result -> "车机没有回应配对请求，请让车机重新显示配对码后再试"
             else -> "和车机配对失败，请导出日志"
         }

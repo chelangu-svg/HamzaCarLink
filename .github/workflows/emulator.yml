@@ -2,7 +2,7 @@ name: Emulator tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, rust]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
@@ -33,11 +33,17 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           M="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$M/sdkmanager" --licenses >/dev/null || true
-          "$M/sdkmanager" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" platform-tools emulator "system-images;android-30;default;x86_64" >/dev/null
+          "$M/sdkmanager" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" platform-tools emulator "ndk;27.2.12479018" "system-images;android-30;default;x86_64" >/dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$M/avdmanager" create avd -n t -k "system-images;android-30;default;x86_64" -d pixel_4
 
           "$ANDROID_HOME/emulator/emulator" -list-avds; "$ANDROID_HOME/emulator/emulator" -accel-check
+
+      - name: Rust toolchain
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
 
       - name: Build
         run: |
