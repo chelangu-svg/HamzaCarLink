@@ -89,7 +89,7 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
             ), AppSettings.sourceShortEdge(c)) { AppSettings.setSourceShortEdge(c, it) }
             RowDivider()
         }
-        PickRow("帧率", null, listOf(Choice(0, "自动"), Choice(30, "30"), Choice(60, "60", "更流畅，部分车机可能不支持")),
+        PickRow("帧率", null, listOf(Choice(0, "自动", "跟随车机"), Choice(30, "30", "更省电"), Choice(60, "60", "更流畅，部分车机可能不支持")),
             AppSettings.frameRateOverride(c) ?: 0) { AppSettings.setFrameRateOverride(c, it) }
         RowDivider()
         ChoiceRow("视频码率", null, listOf(Choice(0, "自动", "推荐"), Choice(4000, "4 Mbps"), Choice(6000, "6 Mbps"), Choice(8000, "8 Mbps"), Choice(12000, "12 Mbps")),
@@ -105,7 +105,7 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
         }
         if (source == SourceId.GOOGLE_MAPS) {
             RowDivider()
-            PickRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准"), Choice(125, "大"), Choice(150, "特大")),
+            PickRow("谷歌地图界面大小", null, listOf(Choice(80, "小", "看到的地图范围更大"), Choice(100, "标准", "推荐"), Choice(125, "大", "文字和按钮更大"), Choice(150, "特大", "文字和按钮最大")),
                 AppSettings.appScale(c), art = { size, color -> Text("路", fontSize = (size * 0.2f).sp, lineHeight = 34.sp, color = color) }) { AppSettings.setAppScale(c, it) }
         }
         RowDivider()

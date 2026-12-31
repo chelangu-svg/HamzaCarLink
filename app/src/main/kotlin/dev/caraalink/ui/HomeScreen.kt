@@ -184,7 +184,7 @@ private fun Preparations(m: HomeModel, a: HomeActions) {
         ValueRow("附近的车机", "查找", if (m.output == Output.AUTO) "没有数据线时使用" else null, onClick = a.onPickCar)
     }
     if (m.output == Output.CARBITLINK) Section {
-        PickRow("连接方式", null, listOf(Choice(false, "有线"), Choice(true, "无线", "实验功能，建议先用有线确认车机兼容")), m.wireless, onPick = a.onWireless)
+        PickRow("连接方式", null, listOf(Choice(false, "有线", "推荐，首次连接请先用有线"), Choice(true, "无线", "实验功能，建议先用有线确认车机兼容")), m.wireless, onPick = a.onWireless)
         if (m.wireless) ValueRow("无线车机", m.carName ?: "未选择", onClick = a.onPickCar)
     }
 }

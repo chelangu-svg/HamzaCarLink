@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import org.junit.Assert.assertTrue
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.HardwareRenderer
@@ -67,8 +68,8 @@ class ScreensTest {
         rule.setContent { BridgeTheme { GlassScaffold(menu, rememberPagerState(first) { menu.size }, sub, { subPage() }, page) } }
 
     /** 用硬件渲染截图，液态玻璃的模糊和折射才会画出来。 */
-    private fun shot(name: String, v: View = rule.activity.window.decorView) {
-        rule.waitForIdle()
+    private fun shot(name: String, v: View = rule.activity.window.decorView, idle: Boolean = true) {
+        if (idle) rule.waitForIdle()
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         ImageReader.newInstance(v.width, v.height, PixelFormat.RGBA_8888, 1).use { reader ->
             val node = RenderNode("shot").apply { setPosition(0, 0, v.width, v.height) }
@@ -337,5 +338,17 @@ class ScreensTest {
     }
     @Test @Config(qualifiers = "+night") fun settingsDark() { show(1) { SettingsScreen(0) {} }; shot("settings-dark") }
     @Test fun settingsCarWith() { AppSettings.setSource(rule.activity, SourceId.CARWITH); show(1) { SettingsScreen(0) {} }; shot("settings-carwith") }
+    /** 点另一个选项时，色块要滑过去，而不是直接跳过去。 */
+    @Test fun theChosenBlockSlides() {
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        show(1) { SettingsScreen(0) {} }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("60").performClick()
+        for (i in 0..12) { rule.mainClock.advanceTimeBy(48); shot("slide-$i", idle = false) }
+        rule.mainClock.autoAdvance = true
+        val frame = { i: Int -> File("build/screenshots/slide-$i.png").readBytes() }
+        assertTrue("途中应该有中间位置", !frame(2).contentEquals(frame(0)) && !frame(2).contentEquals(frame(12)))
+    }
     @Test fun about() { show(2) { AboutScreen() }; shot("about") }
 }

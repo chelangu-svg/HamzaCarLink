@@ -2,6 +2,8 @@ package dev.caraalink.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,10 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +64,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.caraalink.ui.theme.Headline
 import dev.caraalink.ui.theme.Numbers
+import kotlin.math.abs
 
 /** 一页：标题直接写在纸面上，内容可滚动，底部给菜单留位置。 */
 @Composable
@@ -148,33 +156,51 @@ private fun Toggle(on: Boolean) {
 
 class Choice<T>(val value: T, val label: String, val note: String? = null, val enabled: Boolean = true)
 
-/** 选项少而短时直接摊开，点一下就换。[art] 在每个选项里画一个小图。 */
+/** 选项少而短时直接摊开，点一下就换，选中的色块会滑到新选项上。[art] 在每个选项里画一个小图。 */
 @Composable
 fun <T> PickRow(title: String, note: String? = null, choices: List<Choice<T>>, initial: T, art: (@Composable (T, Color) -> Unit)? = null, onPick: (T) -> Unit) {
     var value by remember(initial) { mutableStateOf(initial) }
+    val colors = MaterialTheme.colorScheme
+    val at = choices.indexOfFirst { it.value == value }
+    // 色块现在停在第几格，滑动途中是小数。
+    val place by animateFloatAsState(at.coerceAtLeast(0).toFloat(), spring(dampingRatio = 0.82f, stiffness = 380f), label = "place")
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-        Label(title, choices.firstOrNull { it.value == value }?.note ?: note)
-        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.forEach { c ->
-                Block(c.label, c.value == value, Modifier.weight(1f), art?.let { { color -> it(c.value, color) } }) { value = c.value; onPick(c.value) }
+        Label(title, choices.getOrNull(at)?.note ?: note)
+        Row(
+            Modifier.padding(top = 10.dp).fillMaxWidth().drawBehind {
+                val gap = BlockGap.toPx()
+                val width = (size.width - gap * (choices.size - 1)) / choices.size
+                val round = CornerRadius(BlockCorner.toPx())
+                val line = 1.dp.toPx()
+                repeat(choices.size) { i ->
+                    drawRoundRect(colors.outlineVariant, Offset(i * (width + gap) + line / 2, line / 2), Size(width - line, size.height - line), round, Stroke(line))
+                }
+                if (at >= 0) drawRoundRect(colors.primary, Offset(place * (width + gap), 0f), Size(width, size.height), round)
+            },
+            horizontalArrangement = Arrangement.spacedBy(BlockGap),
+        ) {
+            choices.forEachIndexed { i, c ->
+                // 色块盖住多少，字就变色多少，经过中间那格时也看得清。
+                val covered = if (at < 0) 0f else (1f - abs(place - i)).coerceIn(0f, 1f)
+                Block(c.label, c.value == value, lerp(colors.onSurface, colors.onPrimary, covered), Modifier.weight(1f), art?.let { { color -> it(c.value, color) } }) {
+                    value = c.value
+                    onPick(c.value)
+                }
             }
         }
     }
 }
 
+private val BlockGap = 8.dp
+private val BlockCorner = 10.dp
+
 @Composable
-private fun Block(label: String, on: Boolean, modifier: Modifier, art: (@Composable (Color) -> Unit)?, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
-    val ink = if (on) colors.onPrimary else colors.onSurface
-    Column(
-        modifier.clip(shape).background(if (on) colors.primary else Color.Transparent).then(if (on) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
-            .selectable(selected = on, role = Role.RadioButton, onClick = onClick).heightIn(min = 46.dp).padding(vertical = if (art != null) 12.dp else 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        if (art != null) { Box(Modifier.heightIn(min = 38.dp), contentAlignment = Alignment.Center) { art(ink) }; Spacer(Modifier.size(4.dp)) }
-        Text(label, fontSize = if (label.first().isDigit()) 21.sp else 15.sp, fontFamily = if (label.first().isDigit()) Numbers else null, color = ink, maxLines = 1)
-    }
+private fun Block(label: String, on: Boolean, ink: Color, modifier: Modifier, art: (@Composable (Color) -> Unit)?, onClick: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(BlockCorner)).selectable(selected = on, role = Role.RadioButton, onClick = onClick).heightIn(min = 46.dp).padding(vertical = if (art != null) 12.dp else 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+) {
+    if (art != null) { Box(Modifier.heightIn(min = 38.dp), contentAlignment = Alignment.Center) { art(ink) }; Spacer(Modifier.size(4.dp)) }
+    Text(label, fontSize = if (label.first().isDigit()) 21.sp else 15.sp, fontFamily = if (label.first().isDigit()) Numbers else null, color = ink, maxLines = 1)
 }
 
 /** 点一下从底部拉出选项的设置行。 */
