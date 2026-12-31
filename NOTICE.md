@@ -15,7 +15,7 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 | [mcarplay](https://github.com/wangxso/mcarplay)（v0.1.9-test.5） | Copyright (c) 2026 lizhihua | MIT | 有线 CarPlay 不用内核组件的方式、USB 接口查找与退回、按用户操作请求屏幕，参照它的做法用 Rust 和脚本重写；许可全文见 [licenses/mcarplay-MIT.txt](licenses/mcarplay-MIT.txt) |
 | [CarPToCarL](https://github.com/jjuugk/CarPToCarL) / [CarDeck](https://github.com/shaonialife/cardeck) | 各自作者 | MIT | 仅参考其公开的 CarPlay 实测记录，没有使用其代码 |
 | [Bouncy Castle](https://www.bouncycastle.org/) / [Shizuku API](https://github.com/RikkaApps/Shizuku-API) | 各自作者 | MIT | CarPlay 模块的依赖 |
-| [HeadLink](https://github.com/headlink-app/headlink) | HeadLink 贡献者 | Apache-2.0 | 在虚拟屏幕上运行手机应用的做法（`apps/AppDisplayServer.kt`），改为由 Root 启动 |
+| [HeadLink](https://github.com/headlink-app/headlink) | HeadLink 贡献者 | Apache-2.0 | 在虚拟屏幕上运行手机应用的做法（`apps/AppDisplayServer.kt`），改为由 Root 启动；亿连“应用在前台”状态的格式来自它的协议文档 |
 | [HamzaLink](https://github.com/chelangu-svg/HamzaLink) | chelangu-svg，基于 HeadLink | Apache-2.0 | 液态玻璃的画法和镜片着色器（`ui/Glass.kt`），用 Compose 重写 |
 | [QPlay](https://github.com/deku772/QPlay) | deku772 | AGPL-3.0 | 仅参考其公开的实测经验（声音通道状态的含义、安装包签名读取），没有使用其代码 |
 | [Material Symbols](https://github.com/google/material-design-icons) | Google | Apache-2.0 | 界面图标 |

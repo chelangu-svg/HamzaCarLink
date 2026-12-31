@@ -19,6 +19,8 @@ class PxcChannel(
     private val onClientInfo: (JSONObject) -> Unit,
     /** Body for the reply to a car request, or null for an empty ack. */
     private val replyBody: (cmd: Int) -> ByteArray? = { null },
+    /** 手机屏幕尺寸，随前台状态一起报给车机。 */
+    private val screen: () -> Pair<Int, Int> = { 1080 to 2340 },
 ) : AdbTransport.StreamHandler {
 
     private val buffers = HashMap<Int, ByteArray>()
@@ -34,6 +36,7 @@ class PxcChannel(
     }
 
     private var heartbeat: Thread? = null
+    private var statusAnswered = false
     @Volatile private var p2cStream: MirrorStream? = null
 
     /** Sends a phone-to-car request on the P2C channel; false if it isn't open. */
@@ -55,11 +58,24 @@ class PxcChannel(
             try {
                 while (!stream.closed) {
                     stream.write(head(HEARTBEAT, ByteArray(0), 0))
+                    stream.write(head(APP_FOREGROUND, foregroundBody(), 0))
                     Thread.sleep(1000)
                 }
             } catch (_: InterruptedException) {
             }
         }, "PxcHeartbeat").also { it.isDaemon = true; it.start() }
+    }
+
+    /**
+     * 官方手机端每秒报一次“应用在前台”，车机靠它判断投屏是否还要留在屏幕上；收到“在后台”会直接关掉画面。
+     * 从来不报的话，手机一放音乐，车机就可能切去自己的蓝牙音乐页。画面由本应用持续提供，所以始终算前台。
+     * 触摸走镜像控制通道，不用 USB HID，enableAOAHid 因此为 false。
+     */
+    private fun foregroundBody(): ByteArray {
+        val (w, h) = screen()
+        return JSONObject().put("displayRotation", 0).put("width", w).put("height", h)
+            .put("enableAccessibility", false).put("enableAOAHid", false).put("mode", 2)
+            .toString().toByteArray(Charsets.UTF_8)
     }
 
     private fun stopHeartbeat(stream: MirrorStream) {
@@ -99,7 +115,9 @@ class PxcChannel(
         }
         if (channelOf[stream.localId] == P2C_CHANNEL) {
             // Replies to our requests; never answer these.
-            if (cmd != HEARTBEAT + 1) logger.log("PXC P2C reply 0x${hex(cmd)} len=${body.size}" + preview(body))
+            val routine = cmd == HEARTBEAT + 1 || cmd == APP_FOREGROUND + 1 && statusAnswered
+            if (cmd == APP_FOREGROUND + 1) statusAnswered = true
+            if (!routine) logger.log("PXC P2C reply 0x${hex(cmd)} len=${body.size}" + preview(body))
             return
         }
         if (cmd != HEARTBEAT && cmd != 0x10750 && cmd != 0x10430) {
@@ -151,5 +169,6 @@ class PxcChannel(
         const val CLIENT_INFO = 0x10010
         const val P2C_CHANNEL = 0x20000
         const val HEARTBEAT = 0x70000000
+        const val APP_FOREGROUND = 0x20020
     }
 }

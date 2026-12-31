@@ -41,6 +41,7 @@ class CarAALinkApplication : Application() {
         // silently didn't take (older APK still running). Stamping the
         // exact build identity at startup removes that ambiguity for good.
         logger.log("CarAALinkApplication.onCreate build=${dev.caraalink.BuildConfig.GIT_SHA} versionName=${dev.caraalink.BuildConfig.VERSION_NAME}")
+        logPreviousExits()
         dev.caraalink.carplay.CarPlayOutput.restore(this)
         val androidAuto = runCatching {
             packageManager.getPackageInfo("com.google.android.projection.gearhead", 0).let { "${it.versionName} (${it.longVersionCode})" }
@@ -48,6 +49,16 @@ class CarAALinkApplication : Application() {
         logger.log("phone=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} android=${android.os.Build.VERSION.RELEASE} " +
             "sdk=${android.os.Build.VERSION.SDK_INT} androidAuto=$androidAuto " +
             dev.caraalink.source.CarLifeApp.entries.joinToString(" ") { "${it.label}=${dev.caraalink.source.CarLifeLauncher.version(this, it) ?: "not installed"}" })
+    }
+
+    /** 原生崩溃、被系统杀掉、无响应都不会走 [installCrashLogger]，只有系统记得原因。 */
+    private fun logPreviousExits() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        runCatching {
+            getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 5).forEach {
+                logger.log("previous exit at ${java.util.Date(it.timestamp)}: reason=${it.reason} status=${it.status} importance=${it.importance} ${it.description.orEmpty()}")
+            }
+        }.onFailure { logger.log("previous exits unavailable: $it") }
     }
 
     /**

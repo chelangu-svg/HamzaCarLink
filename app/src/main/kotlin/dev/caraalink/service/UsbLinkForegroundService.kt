@@ -16,6 +16,7 @@ import dev.caraalink.link.CarSession
 import dev.caraalink.link.OutputSession
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -71,6 +72,7 @@ class UsbLinkForegroundService : Service() {
     private var transportReconnectAttempts = 0
     private var transportReconnectRunnable: Runnable? = null
     private var stopping = false
+    private var cableSessionAt = 0L
 
     private val wirelessLog by lazy { DiagnosticLogger(this, "wireless") }
     private val phoneLog by lazy { DiagnosticLogger(this, "phone") }
@@ -166,6 +168,13 @@ class UsbLinkForegroundService : Service() {
             return
         }
         Log.i(TAG, "handleStart: ${intent.action} with accessory=${accessory.manufacturer}/${accessory.model}")
+        val sameAccessory = pendingAccessory?.let { it.manufacturer == accessory.manufacturer && it.model == accessory.model } == true
+        val duplicate = DuplicateStart.shouldIgnore(
+            sessionAlive = session != null && ConnectionStateHolder.snapshot.link == CarLink.CABLE,
+            sameAccessory = sameAccessory,
+            detached = detachStopRunnable != null,
+            sessionAgeMs = SystemClock.elapsedRealtime() - cableSessionAt,
+        )
         pendingAccessory = accessory
         // The cable wins: drop any wireless search before the cable session starts.
         closeWireless(disconnect = true)
@@ -195,7 +204,8 @@ class UsbLinkForegroundService : Service() {
         }
         if (started) {
             acquireWakeLock()
-            begin(accessory)
+            // 前台服务的声明每次都要补上，所以放在这里才跳过。
+            if (duplicate) phoneLog.log("ignored a repeated start for the cable that is already connecting") else begin(accessory)
         }
     }
 
@@ -209,6 +219,7 @@ class UsbLinkForegroundService : Service() {
         ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
         session?.stop()
+        cableSessionAt = SystemClock.elapsedRealtime()
         lateinit var s: OutputSession
         val ended = { reason: String ->
             handler.post {

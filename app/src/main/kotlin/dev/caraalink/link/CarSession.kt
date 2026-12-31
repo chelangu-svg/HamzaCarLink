@@ -97,7 +97,9 @@ class CarSession(
     }
 
     private fun channels(): (String) -> AdbTransport.StreamHandler? {
-        val pxc = PxcChannel(logger, { info -> onClientInfo(info) }, features::replyBody)
+        val pxc = PxcChannel(logger, { info -> onClientInfo(info) }, features::replyBody, {
+            context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) to maxOf(it.widthPixels, it.heightPixels) }
+        })
         val ctrl = MirrorControlChannel(logger, this, context)
         val data = MirrorDataChannel(logger, this)
         return { service ->

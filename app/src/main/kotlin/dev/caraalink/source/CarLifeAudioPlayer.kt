@@ -39,6 +39,7 @@ class CarLifeAudioPlayer(private val context: Context, private val log: (String)
         @Volatile private var closed = false
         private var track: AudioTrack? = null
         private var format: AudioEvent.Init? = null
+        private var target: Int? = null
         private var gateAt = 0L
         private var gateOpen = true
         private var lastGate: String? = null
@@ -95,11 +96,24 @@ class CarLifeAudioPlayer(private val context: Context, private val log: (String)
                 .setBufferSizeInBytes(maxOf(min * 2, f.rate * f.channels * 2 / 5))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build().also { t ->
-                    val bt = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in BLUETOOTH }
-                    if (bt != null) t.setPreferredDevice(bt)
-                    log("audio $lane track ${f.rate}Hz x${f.channels} -> ${bt?.productName ?: "default output"}")
+                    log("audio $lane track ${f.rate}Hz x${f.channels}")
+                    target = null
+                    aim(t)
                 }
         }.onFailure { log("audio $lane track failed: $it") }.getOrNull()
+
+        /**
+         * 指定从哪里出声。不指定时，车联应用会把这份声音当成普通音乐又收回去，车上和手机都听不到；
+         * 耳机或车载蓝牙中途断开、连上时也要重新指定。
+         */
+        private fun aim(t: AudioTrack) {
+            val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val best = OUTPUT_ORDER.firstNotNullOfOrNull { type -> outputs.firstOrNull { it.type == type } }
+            if (best?.id == target) return
+            target = best?.id
+            t.setPreferredDevice(best)
+            log("audio $lane -> type=${best?.type} ${best?.productName ?: "default output"} | outputs=${outputs.map { it.type }}")
+        }
 
         private fun drop() {
             track?.let { runCatching { it.pause(); it.flush() }; it.release() }
@@ -111,6 +125,7 @@ class CarLifeAudioPlayer(private val context: Context, private val log: (String)
             val now = SystemClock.elapsedRealtime()
             if (now - gateAt < 500) return gateOpen
             gateAt = now
+            track?.let(::aim)
             val why = when {
                 manager.mode != AudioManager.MODE_NORMAL -> "通话中"
                 route == AppSettings.AudioOutput.AUTO && lane == AudioLane.MEDIA && nativeOutputActive() -> "音乐应用已直接出声"
@@ -139,6 +154,10 @@ class CarLifeAudioPlayer(private val context: Context, private val log: (String)
 
     private companion object {
         const val MAX_QUEUE = 48
-        val BLUETOOTH = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        val OUTPUT_ORDER = listOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        )
     }
 }
