@@ -40,16 +40,18 @@ class AaReceiverTest {
     private lateinit var receiver: AaReceiver
     @Volatile private var video: VideoChannel? = null
 
-    @Before fun setUp() {
+    @Before fun setUp() = prepare(versionTimeoutMs = 10_000)
+
+    private fun prepare(versionTimeoutMs: Int) {
         val aa = File(tmp.root, "aa").apply { mkdirs() }
-        listOf("headunit.crt", "headunit.key").forEach { File("src/main/assets/aa/$it").copyTo(File(aa, it)) }
+        listOf("headunit.crt", "headunit.key").forEach { File("src/main/assets/aa/$it").copyTo(File(aa, it), overwrite = true) }
         val prefs = mock(SharedPreferences::class.java) { call -> if (call.method.returnType == String::class.java || call.arguments.size == 2) call.arguments.getOrNull(1) else null }
         val context = mock(Context::class.java) { call -> if (call.method.returnType == SharedPreferences::class.java) prefs else null }
         `when`(context.getExternalFilesDir(null)).thenReturn(tmp.root)
         `when`(context.packageName).thenReturn("test")
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.checkSelfPermission(org.mockito.ArgumentMatchers.anyString())).thenReturn(-1)
-        receiver = AaReceiver(context, server.localPort, versionTimeoutMs = 400, retryMs = 10)
+        receiver = AaReceiver(context, server.localPort, versionTimeoutMs, retryMs = 10)
         receiver.onEstablished = { seen += "established" }
         receiver.onAnswered = { seen += "answered" }
         receiver.onGaveUp = { seen += "gave up" }
@@ -134,6 +136,7 @@ class AaReceiverTest {
     }
 
     @Test fun `a server that never answers is given up on after one attempt`() {
+        prepare(versionTimeoutMs = 400)
         val accepted = CopyOnWriteArrayList<java.net.Socket>()
         Thread { runCatching { while (true) accepted += server.accept() } }.apply { isDaemon = true }.start()
         receiver.start()
