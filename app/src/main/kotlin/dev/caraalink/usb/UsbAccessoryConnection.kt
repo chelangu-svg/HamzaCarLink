@@ -21,6 +21,9 @@ class UsbAccessoryConnection private constructor(
     val output: FileOutputStream,
 ) : AutoCloseable {
 
+    /** 交出描述符，之后由接收方关闭；两个流不能再用。 */
+    fun detachFd(): Int = pfd.detachFd()
+
     // Streams built from a FileDescriptor don't own it, so closing them alone
     // leaves the accessory open until GC -- which kept Android from showing
     // the app chooser on the next plug-in.

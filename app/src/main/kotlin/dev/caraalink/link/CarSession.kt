@@ -2,6 +2,7 @@ package dev.caraalink.link
 
 import android.content.Context
 import android.hardware.usb.UsbAccessory
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -23,6 +24,8 @@ import dev.caraalink.video.CarStatus
 import dev.caraalink.video.CarVideoEncoder
 import dev.caraalink.video.VideoLayer
 import org.json.JSONObject
+import java.net.InetAddress
+import java.net.NetworkInterface
 
 /**
  * 与车机的一次连接：传输层、PXC 控制、镜像控制/数据通道、H.264 编码。
@@ -35,11 +38,11 @@ class CarSession(
     /** 无线会话结束后往往马上重建，让来源有机会留住自己的连接。 */
     private val handover: Boolean = false,
     private val onEnded: (String) -> Unit,
-) : OutputSession, MirrorHost, SourceHost {
+) : OutputSession, CarCallbacks, SourceHost {
 
     private val logger = DiagnosticLogger(context, "car-session")
     private val main = Handler(Looper.getMainLooper())
-    private var transport: CarTransport? = null
+    @Volatile private var link: CarBitLink? = null
     private var config: CaptureConfig? = null
     private var lastBitRate = -1
     @Volatile private var encoder: CarVideoEncoder? = null
@@ -56,18 +59,6 @@ class CarSession(
     private val passthroughAllowed = AppSettings.passthrough(context)
     @Volatile private var passthrough = false
 
-    private val pump = FramePump(
-        requestKeyFrame = { if (passthrough) source?.requestKeyFrame() else encoder?.requestKeyFrame() },
-        redraw = { display.redraw() },
-        schedule = { ms, task -> main.postDelayed(task, ms) },
-        log = logger::log,
-        onDropped = { PerfStats.mirrorFramesDropped += it },
-    )
-
-    private val calibration = AppSettings.touchCalibration(context)
-    private val pointers = PointerTracker(AppSettings.multiTouch(context))
-    private var slotsSeen = 0
-
     override fun start(): Boolean {
         val accessory = accessory ?: return false
         val conn = UsbAccessoryConnection.open(context, accessory) ?: run {
@@ -79,40 +70,32 @@ class CarSession(
             it.copy(phase = ConnectionPhase.ATTACHED, accessoryManufacturer = accessory.manufacturer,
                 accessoryModel = accessory.model, lastError = null)
         }
-        features.start()
-        transport = if (accessory.manufacturer == QdTransport.MANUFACTURER) {
-            QdTransport(conn, logger, this, ::onTransportClosed).also { it.start() }
-        } else {
-            AdbTransport(conn, logger, channels(), ::onTransportClosed).also { it.start() }
-        }
-        main.postDelayed(statsTick, STATS_MS)
+        begin(conn.detachFd(), qd = accessory.manufacturer == CarBitLink.QD_MANUFACTURER)
         return true
     }
 
-    /** The same channels over the car's Wi-Fi Direct TCP connections; the car shows up on its first CLIENT_INFO. */
-    fun startWireless() {
+    /** 车机会从自己的线程回来，拿着锁直到 [link] 可用，免得漏掉它的第一条请求。 */
+    @Synchronized
+    internal fun begin(fd: Int, qd: Boolean) {
         features.start()
-        transport = SocketTransport(logger, channels(), ::onTransportClosed).also { it.start() }
+        link = CarBitLink.usb(this, fd, qd, phone(), AppSettings.multiTouch(context), AppSettings.touchCalibration(context), AppSettings.verboseLogging(context))
         main.postDelayed(statsTick, STATS_MS)
     }
 
-    private fun channels(): (String) -> AdbTransport.StreamHandler? {
-        val pxc = PxcChannel(logger, { info -> onClientInfo(info) }, features::replyBody, {
-            context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) to maxOf(it.widthPixels, it.heightPixels) }
-        })
-        val ctrl = MirrorControlChannel(logger, this, context)
-        val data = MirrorDataChannel(logger, this)
-        return { service ->
-            when (service) {
-                "tcp:10922" -> pxc
-                "tcp:10921" -> ctrl
-                "tcp:10920" -> data
-                else -> null
-            }
-        }
+    /** The same channels over the car's Wi-Fi Direct TCP connections; the car shows up on its first CLIENT_INFO. */
+    @Synchronized
+    fun startWireless() {
+        features.start()
+        link = CarBitLink.wireless(this, phone(), AppSettings.multiTouch(context), AppSettings.touchCalibration(context), AppSettings.verboseLogging(context))
+        main.postDelayed(statsTick, STATS_MS)
     }
 
-    private fun onTransportClosed(reason: String) {
+    private fun phone(): CarPhone {
+        val dm = context.resources.displayMetrics
+        return CarPhone(Build.BRAND, Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT, minOf(dm.widthPixels, dm.heightPixels), maxOf(dm.widthPixels, dm.heightPixels))
+    }
+
+    override fun closed(reason: String) {
         Log.i(TAG, "transport closed: $reason")
         release()
         ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = reason) }
@@ -120,7 +103,7 @@ class CarSession(
     }
 
     override fun stop() {
-        transport?.stop("stopped by user") ?: release()
+        link?.stop("stopped by user") ?: release()
     }
 
     @Synchronized
@@ -131,14 +114,15 @@ class CarSession(
         source?.stop(handover)
         source = null
         main.post { features.stop() }
-        pump.close()
+        link?.release()
         encoder?.release()
         encoder = null
         display.release()
         ConnectionStateHolder.update { it.copy(sourceStatus = null, videoSize = null) }
     }
 
-    private fun onClientInfo(info: JSONObject) {
+    override fun clientInfo(json: String) {
+        val info = runCatching { JSONObject(json) }.getOrNull() ?: return
         logger.log("Head unit: ${info.optString("HUName")} screenType=${info.optInt("screenType")} " +
             "mirror=${info.optBoolean("supportScreenMirroring")} touch=${info.optBoolean("supportScreenTouch")}")
         ConnectionStateHolder.update {
@@ -147,13 +131,14 @@ class CarSession(
         }
     }
 
-    private var statsAt = Triple(0L, 0L, 0L)
+    private var last = LinkStats(LongArray(5))
     private val statsTick = object : Runnable {
         override fun run() {
-            val (req, sent, enc) = statsAt
-            logger.log("stats 5s: requests=${pump.requests - req} sent=${pump.sent - sent} encoded=${pump.encoded - enc} " +
-                "queued=${pump.queued} passthrough=$passthrough | ${PerfStats.summary()}")
-            statsAt = Triple(pump.requests, pump.sent, pump.encoded)
+            val s = link?.stats(AppSettings.verboseLogging(context)) ?: return
+            PerfStats.mirrorFramesDropped += s.dropped - last.dropped
+            logger.log("stats 5s: requests=${s.requests - last.requests} sent=${s.sent - last.sent} encoded=${s.encoded - last.encoded} " +
+                "queued=${s.queued} passthrough=$passthrough | ${PerfStats.summary()}")
+            last = s
             main.postDelayed(this, STATS_MS)
         }
     }
@@ -177,24 +162,34 @@ class CarSession(
         if (!passthrough) {
             if (!isKey) return false
             passthrough = true
-            pump.restartFromKey()
+            link?.restartFromKey()
         }
         PerfStats.recordMirrorFrame(data.size)
-        pump.onFrame(data, isConfig = false, isKey = isKey)
+        if (link?.frame(data, isKey) == false) source?.requestKeyFrame()
         return true
     }
 
     private fun leavePassthrough() {
         if (!passthrough) return
         passthrough = false
-        pump.restartFromKey()
+        link?.restartFromKey()
         encoder?.requestKeyFrame()
     }
 
-    // --- MirrorHost ---
+    // --- 车机，全部在 Rust 的线程上 ---
+
+    override fun answer(command: Int) = features.replyBody(command)
+
+    override fun allowed(local: String): Boolean {
+        val name = runCatching { NetworkInterface.getByInetAddress(InetAddress.getByName(local))?.name }.getOrNull()
+        return CarBitLink.acceptsInterface(name).also { if (!it) logger.log("refused a connection on $name") }
+    }
 
     @Synchronized
-    override fun onCaptureConfig(config: CaptureConfig) {
+    override fun configure(width: Int, height: Int, encodeWidth: Int, encodeHeight: Int, fps: Int, bitRate: Int) =
+        rebuild(CaptureConfig(width, height, encodeWidth, encodeHeight, fps, bitRate))
+
+    private fun rebuild(config: CaptureConfig) {
         if (released) return
         val previous = this.config
         this.config = config
@@ -221,7 +216,7 @@ class CarSession(
             return
         }
         passthrough = false
-        pump.reset(pull = config.wantFps == 0)
+        link?.reset(pull = config.wantFps == 0)
         encoder = enc
         canvas = SourceCanvas(config.encodeWidth, config.encodeHeight, fps)
         display.attach(enc.inputSurface, config.encodeWidth, config.encodeHeight)
@@ -234,56 +229,44 @@ class CarSession(
         }
     }
 
-    override fun onStartVideo(): Boolean {
+    override fun startVideo(): Boolean {
         if (encoder == null) return false
         if (passthrough) source?.requestKeyFrame() else encoder?.requestKeyFrame()
         return true
     }
 
-    override fun onTouch(action: Int, x: Int, y: Int, slot: Int) {
-        val c = config ?: return
-        val enc = encoder ?: return
-        if (slot > slotsSeen) { slotsSeen = slot; logger.log("car reports touch slot $slot -- the panel is multi-touch") }
-        // 车机坐标是它自己的屏幕尺寸，编码画面可能小几个像素。
-        val (fx, fy) = calibration.apply(x.toFloat() / c.width, y.toFloat() / c.height)
-        if (action == 0) logger.log("touch down car=($x,$y) canvas=(${(fx * enc.width).toInt()},${(fy * enc.height).toInt()})")
-        val e = synchronized(pointers) { pointers.onTouch(action, fx * (enc.width - 1), fy * (enc.height - 1), slot) } ?: return
-        display.touch(e)
+    override fun redraw() { display.redraw() }
+
+    override fun touch(event: FloatArray) {
+        if (encoder == null) return
+        val points = (2 until event.size step 3).map { PointerPos(event[it].toInt(), event[it + 1], event[it + 2]) }
+        display.touch(PointerEvent(event[0].toInt(), event[1].toInt(), points))
     }
 
-    override fun onKey(key: Int) {
+    override fun key(key: Int) {
         val k = when (key) {
-            MirrorControlChannel.KEY_HOME -> CarKey.HOME
-            MirrorControlChannel.KEY_BACK -> CarKey.BACK
+            KEY_HOME -> CarKey.HOME
+            KEY_BACK -> CarKey.BACK
             else -> null
         }
         val handled = k != null && source?.onKey(k) == true
         logger.log("car key $key handled=$handled")
     }
 
-    override fun onDataStreamOpen(stream: MirrorStream) {
-        logger.log("data stream open; encoded so far=${pump.encoded}, requesting keyframe")
-        ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.STREAMING) }
-        pump.open(stream)
-    }
-
-    override fun onDataStreamClosed(stream: MirrorStream) {
-        pump.close(stream)
-        logger.log("data stream closed; requests=${pump.requests} sent=${pump.sent} encoded=${pump.encoded}")
-    }
-
-    override fun onFrameRequested(stream: MirrorStream) = pump.onRequest(stream)
+    override fun streaming() = ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.STREAMING) }
 
     private fun onEncodedFrame(data: ByteArray, isConfig: Boolean, isKey: Boolean) {
         // 直通时编码器只剩状态页的残影，参数集也不能混进来源的码流。
         if (passthrough) return
         if (!isConfig) PerfStats.recordMirrorFrame(data.size)
-        pump.onFrame(data, isConfig, isKey)
+        if (isConfig) link?.config(data) else if (link?.frame(data, isKey) == false) encoder?.requestKeyFrame()
     }
 
     companion object {
         private const val TAG = "CarSession"
         private const val STATS_MS = 5_000L
+        private const val KEY_HOME = 1042
+        private const val KEY_BACK = 1044
         private const val DEFAULT_BITRATE = 6_000_000
     }
 }

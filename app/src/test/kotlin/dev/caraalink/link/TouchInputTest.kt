@@ -5,8 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TouchInputTest {
-    private fun PointerTracker.at(action: Int, slot: Int = 0, x: Float = 1f) = onTouch(action, x, 1f, slot)
-
     @Test
     fun `two taps undo a skewed panel`() {
         val t1 = 0.15f to 0.2f
@@ -32,30 +30,5 @@ class TouchInputTest {
     fun `absurd taps are refused`() {
         assertNull(TouchCalibration.fromTaps(0.1f to 0.1f, 0.5f to 0.5f, 0.9f to 0.9f, 0.52f to 0.9f))
         assertNull(TouchCalibration.fromTaps(0.1f to 0.1f, 0.9f to 0.1f, 0.9f to 0.9f, 0.1f to 0.9f))
-    }
-
-    @Test
-    fun `single touch ignores slots`() {
-        val t = PointerTracker(multiTouch = false)
-        assertEquals(0, t.at(0, slot = 3)!!.action)
-        assertEquals(1, t.at(2, slot = 5)!!.points.size)
-        assertEquals(1, t.at(1, slot = 3)!!.action)
-        assertNull("没有按下就没有移动", t.at(2))
-    }
-
-    @Test
-    fun `second finger becomes a pointer event`() {
-        val t = PointerTracker(multiTouch = true)
-        t.at(0, slot = 0)
-        val down = t.at(0, slot = 1)!!
-        assertEquals(5, down.action)
-        assertEquals(1, down.index)
-        val up = t.at(1, slot = 0)!!
-        assertEquals(6, up.action)
-        assertEquals(0, up.index)
-        assertEquals(2, up.points.size)
-        val last = t.at(1, slot = 1)!!
-        assertEquals(1, last.action)
-        assertEquals(1, last.points.single().id)
     }
 }

@@ -33,8 +33,7 @@ import dev.caraalink.settings.AppSettings
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.diagnostics.DiagnosticLogger
-import dev.caraalink.link.QdTransport
-import dev.caraalink.link.SocketTransport
+import dev.caraalink.link.CarBitLink
 import dev.caraalink.wireless.CarHello
 import dev.caraalink.wireless.CarMatch
 import dev.caraalink.wireless.NearbyDevice
@@ -237,7 +236,7 @@ class UsbLinkForegroundService : Service() {
         }
         // 插上哪种车机就用哪种协议，不需要用户先选对。
         ConnectionStateHolder.update {
-            it.copy(protocol = if (AndroidAutoSession.matches(accessory)) "Android Auto" else if (accessory.manufacturer == QdTransport.MANUFACTURER) "QDLink" else "CarBitLink")
+            it.copy(protocol = if (AndroidAutoSession.matches(accessory)) "Android Auto" else if (accessory.manufacturer == CarBitLink.QD_MANUFACTURER) "QDLink" else "CarBitLink")
         }
         s = if (AndroidAutoSession.matches(accessory)) {
             AndroidAutoSession(this, AndroidAutoSession.usb(this, accessory), AppSettings.source(this), onEnded = ended)
@@ -453,12 +452,12 @@ class UsbLinkForegroundService : Service() {
     /** Our own name first; CarbitLink's only if the car hasn't connected back within 3 s. */
     private fun sendHello(host: String, local: InetAddress?) {
         Thread({
-            val before = SocketTransport.accepted
+            val before = CarBitLink.accepted
             for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
                 val answered = CarHello.send(host, local, pkg)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
-                while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
-                if (SocketTransport.accepted > before) {
+                while (CarBitLink.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
+                if (CarBitLink.accepted > before) {
                     wirelessLog.log("hello answered: $label (reply=$answered)")
                     return@Thread
                 }
@@ -554,7 +553,7 @@ class UsbLinkForegroundService : Service() {
 
     private fun scheduleTransportReconnect() {
         val accessory = pendingAccessory ?: return
-        val qd = accessory.manufacturer == QdTransport.MANUFACTURER
+        val qd = accessory.manufacturer == CarBitLink.QD_MANUFACTURER
         if (!AppSettings.autoReconnectUsb(this)) {
             Log.i(TAG, "scheduleTransportReconnect: turned off in settings")
             stopSelfCleanly()

@@ -276,6 +276,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "jni",
+ "libc",
  "md-5",
  "p256",
  "rand",

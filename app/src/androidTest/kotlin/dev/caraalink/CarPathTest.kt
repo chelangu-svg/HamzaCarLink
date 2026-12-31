@@ -7,27 +7,34 @@ import android.graphics.Color
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.caraalink.link.CaptureConfig
 import dev.caraalink.link.CarSession
-import dev.caraalink.link.MirrorStream
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.source.SourceId
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * 站在车机的位置：发 CONFIG_CAPTURE、一帧一帧地要画面、把收到的 H.264 解码出来看颜色，再发触摸。
- * 只跳过 USB 本身，其余全部是正式代码。CarWith 用例需要先安装 :fakecarwith。
+ * 从 USB 描述符开始全部是正式代码，只是另一头换成了替身车机。CarWith 用例需要先安装 :fakecarwith。
  */
 @RunWith(AndroidJUnit4::class)
 class CarPathTest {
@@ -35,26 +42,85 @@ class CarPathTest {
     private val context: Context = inst.targetContext
     private var session: CarSession? = null
 
-    private class Car : MirrorStream {
+    /** 车机一侧的 ADB，接在真正的 USB 连接所在的位置。 */
+    private class Car(fd: ParcelFileDescriptor) {
+        private val input = DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(fd))
+        private val output = FileOutputStream(fd.fileDescriptor)
         val frames = CopyOnWriteArrayList<ByteArray>()
-        override val localId = 1
-        override val closed = false
-        override fun backlogAgeMs() = 0L
-        override fun clearBacklog() = Unit
-        override fun write(data: ByteArray) {
-            // 去掉每段前面的 4 字节长度。
-            val out = ByteArrayOutputStream()
-            var i = 0
-            while (i + 4 <= data.size) {
-                val n = (data[i].toInt() and 255) or (data[i + 1].toInt() and 255 shl 8) or (data[i + 2].toInt() and 255 shl 16)
-                out.write(data, i + 4, n)
-                i += 4 + n
-            }
-            if (out.size() > 0) frames += out.toByteArray()
+        val replies = LinkedBlockingQueue<Int>()
+        private val opened = LinkedBlockingQueue<Int>()
+        /** 手机一侧的编号，按我们自己的编号查。 */
+        private val phone = ConcurrentHashMap<Int, Int>()
+        private var control = 0
+        @Volatile private var data = 0
+        private var next = 100
+        private var pending = ByteArray(0)
+
+        init {
+            input.readFully(ByteArray(24))
+            send("CNXN", 0x01000001, 256 * 1024, "host::\u0000".toByteArray())
+            thread(isDaemon = true) { runCatching { while (true) packet() } }
         }
+
+        private fun code(s: String) = s.reversed().fold(0) { v, c -> v shl 8 or c.code }
+
+        @Synchronized
+        private fun send(cmd: String, a: Int, b: Int, payload: ByteArray = ByteArray(0)) {
+            output.write(ByteBuffer.allocate(24 + payload.size).order(ByteOrder.LITTLE_ENDIAN).putInt(code(cmd)).putInt(a).putInt(b)
+                .putInt(payload.size).putInt(payload.sumOf { it.toInt() and 255 }).putInt(code(cmd).inv()).put(payload).array())
+        }
+
+        private fun packet() {
+            val h = ByteArray(24).also(input::readFully).let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
+            val payload = ByteArray(h.getInt(12)).also(input::readFully)
+            val (from, to) = h.getInt(4) to h.getInt(8)
+            when (h.getInt(0)) {
+                code("OKAY") -> if (phone.put(to, from) == null) opened += to
+                code("WRTE") -> {
+                    send("OKAY", to, from)
+                    if (to == control) replies += payload[0].toInt() and 255 else if (to == data) video(payload)
+                }
+            }
+        }
+
+        /** 每一帧前面有 4 字节长度，可能分几段到达；长度为 0 表示没有新画面。 */
+        private fun video(p: ByteArray) {
+            pending += p
+            while (pending.size >= 4) {
+                val n = ByteBuffer.wrap(pending).order(ByteOrder.LITTLE_ENDIAN).int
+                if (pending.size < 4 + n) return
+                if (n > 0) frames += pending.copyOfRange(4, 4 + n)
+                pending = pending.copyOfRange(4 + n, pending.size)
+            }
+        }
+
+        private fun open(service: String): Int {
+            val id = next++
+            send("OPEN", id, 0, "$service\u0000".toByteArray())
+            while (opened.poll(30, TimeUnit.SECONDS) != id) check(phone.containsKey(id)) { "$service was not opened" }
+            return id
+        }
+
+        private fun request(stream: Int, type: Int, body: ByteArray = ByteArray(0)) = send("WRTE", stream, phone.getValue(stream),
+            ByteBuffer.allocate(8 + body.size).order(ByteOrder.LITTLE_ENDIAN).putShort(type.toShort()).putShort(body.size.toShort()).putInt(0).put(body).array())
+
+        fun start(w: Int, h: Int) {
+            control = open("tcp:10921")
+            request(control, 0x10, ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).putShort(w.toShort()).putShort(h.toShort())
+                .putInt(0).putInt(1).putInt(0).putInt(0).putInt(2_000_000).array())
+            assertEquals(0x11, replies.poll(60, TimeUnit.SECONDS))
+            request(control, 0x70)
+            assertEquals(0x71, replies.poll(60, TimeUnit.SECONDS))
+        }
+
+        /** 重新打开画面通道，手机会从关键帧开始。 */
+        fun watch() { data = 0; pending = ByteArray(0); data = open("tcp:10920") }
+        fun next() = request(data, 0x72)
+        fun touch(type: Int, x: Int, y: Int) = request(control, 0x20,
+            ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).putShort(type.toShort()).putShort(x.toShort()).putShort(y.toShort()).array())
     }
 
-    private val car = Car()
+    private lateinit var car: Car
 
     @Before
     fun clean() {
@@ -69,9 +135,10 @@ class CarPathTest {
     private fun connect(source: SourceId): CarSession {
         val s = CarSession(context, null, source) {}
         session = s
-        s.onCaptureConfig(CaptureConfig(W, H, 0, 1, 2_000_000, 0, 0, 0))
-        s.onStartVideo()
-        s.onDataStreamOpen(car)
+        val (ours, phone) = ParcelFileDescriptor.createSocketPair()
+        s.begin(phone.detachFd(), qd = false)
+        car = Car(ours)
+        car.start(W, H)
         return s
     }
 
@@ -83,12 +150,12 @@ class CarPathTest {
         val info = MediaCodec.BufferInfo()
         // 新解码器只能从关键帧起步。
         var fed = car.frames.size
-        s.onDataStreamOpen(car)
+        car.watch()
         var shown = 0
         val end = SystemClock.uptimeMillis() + timeoutMs
         try {
             while (SystemClock.uptimeMillis() < end) {
-                s.onFrameRequested(car)
+                car.next()
                 Thread.sleep(30)
                 while (fed < car.frames.size) {
                     val i = codec.dequeueInputBuffer(20_000)
@@ -142,9 +209,9 @@ class CarPathTest {
     private fun corners(b: Frame) = red(b.at(.1f, .2f)) && green(b.at(.9f, .2f)) && blue(b.at(.1f, .8f))
 
     private fun tap(s: CarSession, x: Float, y: Float) {
-        s.onTouch(0, (x * W).toInt(), (y * H).toInt(), 0)
+        car.touch(2, (x * W).toInt(), (y * H).toInt())
         Thread.sleep(150)
-        s.onTouch(1, (x * W).toInt(), (y * H).toInt(), 0)
+        car.touch(1, (x * W).toInt(), (y * H).toInt())
     }
 
     private fun openApp() {

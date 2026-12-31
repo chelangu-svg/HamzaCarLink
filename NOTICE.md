@@ -4,7 +4,7 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 
 | 项目 | 作者 | 许可证 | 在本项目中的使用 |
 |---|---|---|---|
-| [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。CarBitLink / QDLink 协议、USB 与无线传输、编码器、Android Auto 会话沿用其代码；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
+| [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。编码器、Android Auto 会话沿用其代码；CarBitLink / QDLink 协议和 USB、无线传输按其代码用 Rust 重写（`rust/src/carbit/`）；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
 | [CarAALink](https://github.com/JObersi10/CarAALink) | JObersi10 | 随 AA-Bridge | AA-Bridge 的上游 |
 | [HyperCar](https://github.com/fw867/hypercar) | fw867 | GPL-3.0 | CarLife 4.1 协议细节与状态机，用 Rust 重新实现（`rust/src/carlife/`） |
 | [AARE](https://github.com/prototux/AARE) | prototux 及贡献者 | GPL-3.0-or-later | `aap/`：Android Auto 手机端协议，取自提交 9a82bb0，去掉无线部分并做了小改；其中 protobuf 定义来自 aasdk。`app` 里的触摸坐标判定规则也来自它 |

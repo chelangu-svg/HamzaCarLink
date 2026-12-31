@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! 与 Kotlin 的唯一接口。对象用编号代表，停掉以后再调用只会什么都不做，不会访问已释放的内存。
+mod carbit;
 mod carlife;
 mod iccoa;
 

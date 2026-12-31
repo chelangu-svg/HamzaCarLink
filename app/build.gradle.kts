@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -92,9 +93,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
-        // 传 -PhostCore=<目录> 时，用本机编译的 CarPlay 协议核心跑它的界面测试，见 docs/编译.md。
-        providers.gradleProperty("hostCore").orNull?.let { dir ->
-            unitTests.all { it.systemProperty("java.library.path", dir); it.systemProperty("hostCore", dir) }
+        // 协议核心用本机编译的 Rust 库。传 -PhostCore=<目录> 时，再加上 CarPlay 的协议核心，见 docs/编译.md。
+        val hostCore = providers.gradleProperty("hostCore").orNull
+        unitTests.all {
+            it.dependsOn(":rustHost")
+            it.systemProperty("java.library.path", listOfNotNull(rootDir.resolve("rust/target/debug").path, hostCore).joinToString(File.pathSeparator))
+            hostCore?.let { dir -> it.systemProperty("hostCore", dir) }
         }
     }
 }
