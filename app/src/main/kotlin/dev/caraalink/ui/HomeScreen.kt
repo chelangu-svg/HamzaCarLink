@@ -126,8 +126,8 @@ private fun Road(m: HomeModel, a: HomeActions, sourceTitle: String, onPick: (Pic
             Text("HamzaCarLink", Modifier.padding(start = 24.dp, top = 18.dp, bottom = 14.dp), fontSize = 25.sp, fontFamily = Numbers, color = Color.White)
             RoadArt(m.ui.step, m.ui.active, m.ui.problem, dark, Modifier.fillMaxWidth().height(168.dp))
             Row(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                End("手机", sourceTitle, !m.ui.active, TextAlign.Start, Modifier.weight(1f)) { onPick(Pick.SOURCE) }
-                End("车机", m.protocol ?: m.output.title, !m.ui.active, TextAlign.End, Modifier.weight(1f)) { onPick(Pick.OUTPUT) }
+                End("手机", m.source.short, !m.ui.active, TextAlign.Start, Modifier.weight(1f)) { onPick(Pick.SOURCE) }
+                End("车机", m.protocol ?: m.output.title.removeSuffix(" 车机"), !m.ui.active, TextAlign.End, Modifier.weight(1f)) { onPick(Pick.OUTPUT) }
             }
             Text(m.ui.title, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), fontSize = 46.sp, lineHeight = 50.sp, fontFamily = Headline, color = if (m.ui.problem) Night.Warn else Color.White)
             Text(m.ui.detail, Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Color.White.copy(alpha = 0.78f))

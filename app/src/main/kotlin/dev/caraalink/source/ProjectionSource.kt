@@ -7,15 +7,16 @@ import dev.caraalink.video.CarStatus
 import dev.caraalink.video.VideoLayer
 
 /** 画面来源。新增一种来源：在这里加一项，在 [SourceCatalog] 里注册可用性和构造方法即可。 */
-enum class SourceId(val key: String, val title: String) {
-    CARWITH("carwith", "小米 CarWith"),
-    OPPO_CAR("oppo_car", "OPPO Car+"),
-    VIVO_JOVI("vivo_jovi", "vivo Jovi InCar"),
-    HONOR_AUTO("honor_auto", "荣耀车联"),
-    SAMSUNG_CARLINK("samsung_carlink", "三星 Carlink"),
-    BAIDU_CARLIFE("baidu_carlife", "百度 CarLife+"),
+/** [short] 是首页上用的短名字，选择菜单里用完整的 [title]。 */
+enum class SourceId(val key: String, val title: String, val short: String = title) {
+    CARWITH("carwith", "小米 CarWith", "小米"),
+    OPPO_CAR("oppo_car", "OPPO Car+", "OPPO"),
+    VIVO_JOVI("vivo_jovi", "vivo Jovi InCar", "vivo"),
+    HONOR_AUTO("honor_auto", "荣耀车联", "荣耀"),
+    SAMSUNG_CARLINK("samsung_carlink", "三星 Carlink", "三星"),
+    BAIDU_CARLIFE("baidu_carlife", "百度 CarLife+", "百度"),
     GOOGLE_MAPS("google_maps", "谷歌地图"),
-    ANDROID_AUTO("android_auto", "Android Auto"),
+    ANDROID_AUTO("android_auto", "Android Auto", "Auto"),
     TEST_PATTERN("test_pattern", "测试画面"),
     ;
 

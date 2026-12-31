@@ -307,6 +307,23 @@ class ScreensTest {
         rule.onNodeWithText("打开 Android Auto 设置").assertExists()
         shot("help-aa")
     }
+    /** 首页用短名字，字体调大也放得下；菜单里还是全名。 */
+    @Test fun homeUsesShortSourceNames() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        val now = androidx.compose.runtime.mutableStateOf(SourceId.CARWITH)
+        show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot()), Output.ANDROID_AUTO).copy(source = now.value), HomeActions()) }
+        shot("home-large")
+        for ((id, name) in listOf(SourceId.CARWITH to "小米", SourceId.OPPO_CAR to "OPPO", SourceId.VIVO_JOVI to "vivo", SourceId.HONOR_AUTO to "荣耀", SourceId.SAMSUNG_CARLINK to "三星",
+            SourceId.BAIDU_CARLIFE to "百度", SourceId.GOOGLE_MAPS to "谷歌地图", SourceId.ANDROID_AUTO to "Auto", SourceId.TEST_PATTERN to "测试画面")) {
+            now.value = id
+            rule.onNodeWithText("$name ▾").assertExists()
+        }
+        rule.onNodeWithText("Android Auto ▾").assertExists()
+        now.value = SourceId.CARWITH
+        rule.onNodeWithText("小米 ▾").performClick()
+        rule.onNodeWithText("小米 CarWith").assertExists()
+        shot("sheet-source", org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)
+    }
     @Test fun theEndsOfTheRoadOpenTheChoices() {
         var output: Output? = null
         show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions(onOutput = { output = it })) }
