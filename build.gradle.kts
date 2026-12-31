@@ -22,6 +22,6 @@ fun rustAndroid(name: String, vararg abis: String) = tasks.register<Exec>(name) 
     commandLine(listOf("cargo", "ndk") + abis.flatMap { listOf("-t", it) } +
         listOf("-P", "29", "-o", layout.buildDirectory.dir("rust/$name").get().asFile.path, "build", "--release", "--locked"))
 }
-// 模拟器测试用 x86_64，正式包只带手机用的 arm64。
+// 模拟器测试用 x86_64，正式包只带手机用的 arm64；在模拟器上试正式包时传 -PemulatorRelease。
 rustAndroid("rustDebug", "arm64-v8a", "x86_64")
-rustAndroid("rustRelease", "arm64-v8a")
+rustAndroid("rustRelease", if (providers.gradleProperty("emulatorRelease").isPresent) "x86_64" else "arm64-v8a")

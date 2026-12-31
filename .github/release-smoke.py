@@ -1,0 +1,69 @@
+"""装上压缩过的正式包，像用户一样点界面：选“本机显示”，连上替身 CarWith，看画面和触摸，再逐页打开。"""
+import re, subprocess, sys, time
+APP = "io.github.hamzacarlink.app"
+OUT = "emulator-results"
+
+def adb(*a, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=90)
+    return r.stdout if raw else r.stdout.decode(errors="replace")
+
+def nodes():
+    adb("shell", "uiautomator dump /sdcard/ui.xml")
+    xml = adb("shell", "cat /sdcard/ui.xml")
+    found = []
+    for tag in re.findall(r"<node [^>]*>", xml):
+        text = re.search(r' text="([^"]*)"', tag)[1] or re.search(r'content-desc="([^"]*)"', tag)[1]
+        x0, y0, x1, y1 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag).groups())
+        if text and x1 > x0 and y1 > y0: found.append((text, (x0 + x1) // 2, (y0 + y1) // 2))
+    return found
+
+def tap(match, last=False, tries=8):
+    for _ in range(tries):
+        seen = nodes()
+        hits = [n for n in seen if match(n[0])]
+        if hits:
+            _, x, y = hits[-1 if last else 0]
+            adb("shell", f"input tap {x} {y}")
+            time.sleep(2)
+            return
+        time.sleep(1)
+    raise SystemExit(f"没有找到要点的内容，界面上有：{[n[0] for n in seen]}")
+
+def shot(name): open(f"{OUT}/release-{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+
+def wait_log(what, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if what in adb("logcat", "-d"): return
+        time.sleep(1)
+    raise SystemExit(f"{seconds} 秒内没有等到：{what}")
+
+def alive():
+    log = adb("logcat", "-d")
+    for bad in ("FATAL EXCEPTION", "UnsatisfiedLinkError", "NoSuchMethodError", "Fatal signal"):
+        if any(bad in l and "uiautomator" not in l for l in log.splitlines()): raise SystemExit(f"日志里有 {bad}")
+    if not adb("shell", f"pidof {APP}").strip(): raise SystemExit("应用已经退出")
+
+def steps():
+    adb("shell", f"am force-stop com.miui.carlink"); adb("logcat", "-c")
+    adb("shell", f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(8)
+    shot("home"); alive()
+    tap(lambda t: t.endswith("▾"), last=True); shot("outputs")
+    tap(lambda t: t.startswith("本机显示"))
+    tap(lambda t: t == "打开本机显示")
+    wait_log("FakeCarWith: encoding", 40); time.sleep(6)
+    shot("carwith")
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
+    adb("shell", f"input tap {w // 2} {h // 2}")
+    wait_log("FakeCarWith: touch", 15); alive()
+    adb("shell", "input keyevent BACK"); time.sleep(1); adb("shell", "input keyevent BACK"); time.sleep(3)
+    for page in ("设置", "关于"):
+        tap(lambda t: t == page, last=True); shot("settings" if page == "设置" else "about"); alive()
+
+try:
+    steps()
+    print("通过  压缩后的正式包")
+except SystemExit as e:
+    print("失败  压缩后的正式包：", e)
+    shot("failed"); open(f"{OUT}/release.logcat.txt", "w").write(adb("logcat", "-d"))
+    sys.exit(1)

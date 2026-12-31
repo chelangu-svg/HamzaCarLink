@@ -28,4 +28,7 @@ for class in CarPathTest IccoaPathTest AndroidAutoPathTest WiredServiceTest; do
   for t in $(grep -A2 "@Test" "app/src/androidTest/kotlin/dev/caraalink/$class.kt" | grep -oE "fun [A-Za-z0-9]+" | cut -c5-); do run "$class#$t"; done
 done 2>&1 | tee "$out/summary.txt"
 grep -q "^失败" "$out/summary.txt" && failed=1
+adb uninstall $APP.test >/dev/null; adb uninstall $APP >/dev/null
+install app/build/outputs/apk/release/app-release.apk
+python3 .github/release-smoke.py | tee -a "$out/summary.txt"; [ "${PIPESTATUS[0]}" = 0 ] || failed=1
 exit $failed

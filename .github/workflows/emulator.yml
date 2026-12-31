@@ -55,6 +55,7 @@ jobs:
           keytool -genkeypair -keystore other.jks -storepass android -alias a -keyalg RSA -dname CN=other -validity 100
           "$B/apksigner" sign --ks other.jks --ks-pass pass:android --out up/other-key.apk up/newer.apk
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :fakecarwith:assembleDebug --no-daemon
+          ./gradlew :app:assembleRelease -PemulatorRelease --no-daemon
           cp $D up/same.apk; cp fakecarwith/build/outputs/apk/carwith/debug/fakecarwith-carwith-debug.apk up/other-app.apk
 
       - name: Run
