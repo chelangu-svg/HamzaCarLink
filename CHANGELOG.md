@@ -18,7 +18,7 @@
 - 声音：没连蓝牙时，音乐会被手机车联又收回去，听不到；现在明确指定从蓝牙、耳机或手机扬声器出声，中途连上或断开蓝牙会跟着切换
 - 日志会记下应用上次退出的原因，方便查闪退
 
-## [1.5](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.5)
+## 1.5
 
 - 新增输出“无线 CarLink”（实验）：连接支持 ICCOA CarLink 的车机，画面、声音和触摸都走无线，输入车机上的六位配对码即可，不需要 Root
 - 新增输出“自动”，新安装默认使用：插着线时按车机自动选亿连、QDLink 或 Android Auto，没插线时在附近找亿连和 CarLink 车机。CarPlay 仍要手动选
@@ -31,7 +31,7 @@
 - CarPlay：点“开始连接”时按用户操作向车机要屏幕，车机停在自己的页面时也能切过来；自动连接不抢屏幕
 - 有线 CarPlay：拿到屏幕后再送画面，来回切换车机界面时重新建立画面；测试画面按车机屏幕大小画，不再拉伸
 
-## [1.4.6](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.6)
+## 1.4.6
 
 - 来源列表固定显示 OPPO Car+（OPPO、一加、真我手机自带），手机上没有时会说明原因
 - 有线 CarPlay 可以用 OPPO Car+ 作为来源
@@ -58,7 +58,7 @@
 - 有线 CarPlay 的 Root 组件放进应用，不用再刷模块、不用重启；目前适配小米 MIX Flip 2（内核 6.6.118）
 - 断开后把 USB 恢复成原来的用途
 
-## [1.4.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4.1)
+## 1.4.1
 
 - CarPlay 不再跳到另一个界面：连接、断开和状态都在首页，和其他车机一样操作
 - 缺权限、没开蓝牙时，首页会列出还差什么，点一下就能去打开
@@ -67,7 +67,7 @@
 - 名称统一为 HamzaCarLink
 - “关于”页更简洁
 
-## [1.4](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.4)
+## 1.4
 
 - 新增 Android Auto 车机输出（实验，有线）：插上支持 Android Auto 的车机会自动识别；声音经数据线送到车机。很多原厂车机只认谷歌证书，可能拒绝连接；有证书的可以在“设置”里导入
 - 新增无线 CarPlay、有线 CarPlay 输出（实验），来自开源项目 HyperCar。需要 Android 12；无线不需要 Root；有线还需要 Root 和为这台手机内核编译的组件，组件要另外编译，安装包里不带
@@ -75,18 +75,18 @@
 - 自动识别对方的 CarLife 版本，支持旧的不加密版本
 - 修复开启“视频直通（实验）”时，刚出画面的一小段时间点击没有反应
 
-## [1.3.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3.1)
+## 1.3.1
 
 - “关于”页更简洁：去掉项目列表，只留检查更新和许可
 
-## [1.3](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.3)
+## 1.3
 
 - 首页、设置、关于之间可以左右滑动切换，页面和底部菜单的玻璃滴一起跟手移动
 - 按住底部菜单左右拖时，页面也会跟着动
 - 打开和退出子页面有推入、退回动画
 - 首页顶部加上应用图标
 
-## [1.2](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.2)
+## 1.2
 
 - 全新液态玻璃界面：通透卡片、边缘高光、柔光背景，深色模式一起换新
 - 底部菜单改成悬浮玻璃：能透出并折射后面的内容，选中项会弹着滑过去，也可以按住左右拖
@@ -96,7 +96,7 @@
 
 从 1.1 升级需要手动下载安装一次，设置会保留。
 
-## [1.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.1) · 2026-12-29
+## 1.1 · 2026-12-29
 
 首个公开版本。
 
