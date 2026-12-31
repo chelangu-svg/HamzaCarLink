@@ -39,6 +39,8 @@ class AndroidAutoPathTest {
     private fun connect(source: SourceId, prepare: (HeadUnitSimulator) -> Unit = {}): HeadUnitSimulator {
         AppSettings.setPassthrough(context, false)
         AppSettings.setSourceShortEdge(context, 0)
+        // 校准测试恢复的值可能没来得及写盘，进程就被结束了。
+        AppSettings.setTouchCalibration(context, dev.caraalink.link.TouchCalibration.IDENTITY)
         inst.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val (phone, car) = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { s ->
             Socket(s.inetAddress, s.localPort) to s.accept()

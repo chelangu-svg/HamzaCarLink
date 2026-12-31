@@ -60,6 +60,8 @@ class CarPathTest {
     fun clean() {
         AppSettings.setPassthrough(context, false)
         AppSettings.setSourceShortEdge(context, 0)
+        // 校准测试恢复的值可能没来得及写盘，进程就被结束了。
+        AppSettings.setTouchCalibration(context, dev.caraalink.link.TouchCalibration.IDENTITY)
     }
 
     @After fun stop() { session?.stop() }

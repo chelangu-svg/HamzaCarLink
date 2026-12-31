@@ -109,6 +109,8 @@ class IccoaPathTest {
     private fun connect(source: SourceId) {
         AppSettings.setPassthrough(context, false)
         AppSettings.setSourceShortEdge(context, 0)
+        // 校准测试恢复的值可能没来得及写盘，进程就被结束了。
+        AppSettings.setTouchCalibration(context, dev.caraalink.link.TouchCalibration.IDENTITY)
         inst.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val s = IccoaSession(context, "", "", source, ports) { ended = it }.also { session = it }
         s.onAuthenticated(host, key.copyOf())
