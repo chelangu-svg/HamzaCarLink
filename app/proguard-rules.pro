@@ -12,6 +12,3 @@
 
 # app_process 按类名启动的 Root / Shell 进程
 -keepclasseswithmembers class dev.caraalink.**, io.github.hypercar.** { public static void main(java.lang.String[]); }
-
-# protobuf-lite 通过反射读字段
--keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }

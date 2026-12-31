@@ -3,6 +3,7 @@ package dev.caraalink
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,7 +50,7 @@ class AndroidAutoPathTest {
             override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
             override fun write(b: ByteArray, off: Int, len: Int) { frames += b.copyOfRange(off, off + len) }
         }).also(prepare)
-        session = AndroidAutoSession(context, { SocketTransport(phone) }, source) { ended = it }.also { assertTrue(it.start()) }
+        session = AndroidAutoSession(context, { ParcelFileDescriptor.fromSocket(phone).detachFd() }, source) { ended = it }.also { assertTrue(it.start()) }
         hu.start()
         return hu
     }

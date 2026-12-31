@@ -1,8 +1,6 @@
 package dev.caraalink.androidauto
 
 import android.content.Context
-import net.prototux.aare.aap.PhoneIdentity
-import net.prototux.aare.aap.cert.SelfSignedCertificate
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.KeyFactory

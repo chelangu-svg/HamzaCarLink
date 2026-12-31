@@ -21,13 +21,17 @@ impl Writer {
         self.0.extend_from_slice(value);
         self
     }
+    /// 已经编码好的字段，原样放入。
+    pub fn raw_field(mut self, encoded: &[u8]) -> Self { self.0.extend_from_slice(encoded); self }
+    /// 只写数字，用于打包的重复字段。
+    pub fn number(mut self, value: i64) -> Self { self.raw(value as u64); self }
     pub fn string(self, field: u32, value: &str) -> Self { self.bytes(field, value.as_bytes()) }
     pub fn build(self) -> Vec<u8> { self.0 }
 }
 
 enum Value<'a> { Int(u64), Bytes(&'a [u8]) }
 
-pub struct Reader<'a>(Vec<(u32, Value<'a>)>);
+pub struct Reader<'a>(Vec<(u32, Value<'a>, &'a [u8])>);
 
 fn varint(b: &[u8], at: &mut usize) -> Option<u64> {
     let mut v = 0u64;
@@ -59,14 +63,27 @@ impl<'a> Reader<'a> {
                 _ => None,
             };
             let Some(value) = value else { break };
-            out.push(((tag >> 3) as u32, value));
+            out.push(((tag >> 3) as u32, value, &b[good..i]));
             good = i;
         }
         (Reader(out), good)
     }
-    fn all(&self, field: u32) -> impl Iterator<Item = &Value<'a>> { self.0.iter().filter(move |(f, _)| *f == field).map(|(_, v)| v) }
+    fn all(&self, field: u32) -> impl Iterator<Item = &Value<'a>> { self.0.iter().filter(move |(f, ..)| *f == field).map(|(_, v, _)| v) }
     pub fn int(&self, field: u32) -> Option<i32> { self.all(field).find_map(|v| if let Value::Int(n) = v { Some(*n as i32) } else { None }) }
     pub fn bytes(&self, field: u32) -> Option<&'a [u8]> { self.all(field).find_map(|v| if let Value::Bytes(b) = v { Some(*b) } else { None }) }
+    /// 重复的整数，打包或不打包的写法都认。
+    pub fn ints(&self, field: u32) -> Vec<i32> {
+        let mut out = Vec::new();
+        for v in self.all(field) {
+            match v {
+                Value::Int(n) => out.push(*n as i32),
+                Value::Bytes(b) => { let mut i = 0; while i < b.len() { match varint(b, &mut i) { Some(n) => out.push(n as i32), None => break } } }
+            }
+        }
+        out
+    }
+    /// 每个字段的编号和原样编码。
+    pub fn raw(&self) -> impl Iterator<Item = (u32, &'a [u8])> + '_ { self.0.iter().map(|(f, _, raw)| (*f, *raw)) }
     pub fn string(&self, field: u32) -> Option<String> { self.bytes(field).map(|b| String::from_utf8_lossy(b).into_owned()) }
     pub fn messages(&self, field: u32) -> Vec<Reader<'a>> {
         self.all(field).filter_map(|v| if let Value::Bytes(b) = v { Some(Reader::parse(b)) } else { None }).collect()
@@ -85,6 +102,12 @@ mod tests {
         let b = Writer::new().varint(1, 300).string(2, "小米").bytes(3, &Writer::new().varint(1, 5).build()).build();
         let p = Reader::parse(&b);
         assert_eq!((p.int(1), p.string(2).as_deref(), p.messages(3)[0].int(1), p.int(9)), (Some(300), Some("小米"), Some(5), None));
+    }
+
+    #[test]
+    fn repeated_numbers_packed_or_not() {
+        assert_eq!(Reader::parse(&[8, 1, 8, 0x96, 1, 10, 2, 7, 9]).ints(1), [1, 150, 7, 9]);
+        assert_eq!(Reader::parse(&[8, 1, 18, 1, 65]).raw().collect::<Vec<_>>(), [(1, &[8, 1][..]), (2, &[18, 1, 65][..])]);
     }
 
     #[test]
