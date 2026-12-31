@@ -34,7 +34,6 @@ import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.link.CarBitLink
-import dev.caraalink.wireless.CarHello
 import dev.caraalink.wireless.CarMatch
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.RememberedCar
@@ -453,8 +452,8 @@ class UsbLinkForegroundService : Service() {
     private fun sendHello(host: String, local: InetAddress?) {
         Thread({
             val before = CarBitLink.accepted
-            for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
-                val answered = CarHello.send(host, local, pkg)
+            for ((label, pkg) in listOf("own" to packageName, "carbitlink" to "net.easyconn.carman.wws")) {
+                val answered = CarBitLink.hello(host, local?.hostAddress, pkg)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (CarBitLink.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 if (CarBitLink.accepted > before) {
@@ -597,7 +596,7 @@ class UsbLinkForegroundService : Service() {
         session?.stop()
         session = null
         // Wireless sessions leave Android Auto running for a handover; the service ending is the last owner.
-        dev.caraalink.aa.AaSessionProbe.active?.stop()
+        dev.caraalink.aa.AaReceiver.active?.stop()
         // Searching phases end with the service; NOT_FOUND, FAILED and WIFI_OFF stay for Home.
         ConnectionStateHolder.update {
             val active = it.wireless == WirelessPhase.SEARCHING || it.wireless == WirelessPhase.CONNECTING || it.wireless == WirelessPhase.RECONNECTING

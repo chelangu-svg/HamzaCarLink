@@ -53,7 +53,8 @@ jobs:
 
       - name: Rust toolchain
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          # 下载偶尔会损坏，多试两次。
+          for i in 1 2 3; do yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null && break; [ $i -lt 3 ]; done
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           rustup target add aarch64-linux-android x86_64-linux-android
           cargo install cargo-ndk --locked

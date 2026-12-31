@@ -89,7 +89,7 @@ android {
         jvmTarget = "17"
     }
 
-    // Lets a test run AaSessionProbe's worker thread, which calls Log and Process.
+    // Lets a test run AaReceiver, which calls Log and Process.
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true

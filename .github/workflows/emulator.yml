@@ -33,7 +33,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           M="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$M/sdkmanager" --licenses >/dev/null || true
-          "$M/sdkmanager" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" platform-tools emulator "ndk;27.2.12479018" "system-images;android-30;default;x86_64" >/dev/null
+          # 下载偶尔会损坏，多试两次。
+          for i in 1 2 3; do "$M/sdkmanager" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" platform-tools emulator "ndk;27.2.12479018" "system-images;android-30;default;x86_64" >/dev/null && break; [ $i -lt 3 ]; done
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$M/avdmanager" create avd -n t -k "system-images;android-30;default;x86_64" -d pixel_4
 

@@ -4,7 +4,7 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 
 | 项目 | 作者 | 许可证 | 在本项目中的使用 |
 |---|---|---|---|
-| [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。编码器、Android Auto 会话沿用其代码；CarBitLink / QDLink 协议和 USB、无线传输按其代码用 Rust 重写（`rust/src/carbit/`）；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
+| [AA-Bridge](https://github.com/alimorgaan/AA-Bridge) | Ali Morgan | GPL-3.0 | 工程基础。编码器、音画播放沿用其代码；CarBitLink / QDLink 协议和 USB、无线传输、接收 Android Auto 的会话按其代码用 Rust 重写（`rust/src/carbit/`、`rust/src/receiver/`）；会话、显示、界面做了重写。`docs/CarbitLink-Protocol.md` 为其原文。 |
 | [CarAALink](https://github.com/JObersi10/CarAALink) | JObersi10 | 随 AA-Bridge | AA-Bridge 的上游 |
 | [HyperCar](https://github.com/fw867/hypercar) | fw867 | GPL-3.0 | CarLife 4.1 协议细节与状态机，用 Rust 重新实现（`rust/src/carlife/`） |
 | [AARE](https://github.com/prototux/AARE) | prototux 及贡献者 | GPL-3.0-or-later | Android Auto 手机端协议，按提交 9a82bb0 用 Rust 重写（`rust/src/aap/`），TLS 和自签名证书改写为 `app` 里的 `SystemTls.kt`、`SelfSignedCertificate.kt`；`aap/` 保留原代码，只在测试里当对照和模拟车机，其中 protobuf 定义来自 aasdk |

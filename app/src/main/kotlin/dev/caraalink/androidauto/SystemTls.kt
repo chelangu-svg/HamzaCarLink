@@ -19,25 +19,27 @@ import javax.net.ssl.X509ExtendedTrustManager
 class PhoneIdentity(val certificate: X509Certificate, val privateKey: PrivateKey, val chain: List<X509Certificate> = emptyList())
 
 /**
- * Android Auto 的 TLS：手机是服务端，数据装在协议自己的帧里。改写自 AARE 的 Cryptor。
+ * Android Auto 的 TLS：手机是服务端，车机是客户端（[client]），数据装在协议自己的帧里。改写自 AARE 的 Cryptor。
  * 用系统的实现：有的老车机只支持 RSA 密钥交换加 CBC，系统还保留着，Rust 的 TLS 库已经去掉。
  * 读和写可以在两个线程上同时进行，各用各的缓冲区。
  */
-class SystemTls(id: PhoneIdentity) {
+class SystemTls(id: PhoneIdentity, private val client: Boolean = false) {
     private val engine: SSLEngine
     private var output: ByteBuffer
     private var input: ByteBuffer
+    /** 不够一个记录的尾巴，等下一段。 */
+    private var rest = ByteArray(0)
 
     init {
         val keys = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
         keys.setKeyEntry("phone", id.privateKey, CharArray(0), (listOf(id.certificate) + id.chain).toTypedArray())
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, CharArray(0)) }.keyManagers
         engine = SSLContext.getInstance("TLS").apply { init(managers, arrayOf(AnyCar), SecureRandom()) }.createSSLEngine().apply {
-            useClientMode = false
+            useClientMode = client
             // 车机用 TLS 1.2，有的遇到 1.3 的扩展会出错。
             supportedProtocols.filter { it == "TLSv1.2" }.let { if (it.isNotEmpty()) enabledProtocols = it.toTypedArray() }
-            wantClientAuth = true
-            enabledCipherSuites = supportedCipherSuites.filter { s -> s.startsWith("TLS_") && WEAK.none { it in s } }
+            if (!client) wantClientAuth = true
+            if (!client) enabledCipherSuites = supportedCipherSuites.filter { s -> s.startsWith("TLS_") && WEAK.none { it in s } }
                 .sortedBy { if ("GCM" in it || "CHACHA" in it) 0 else 1 }.toTypedArray()
             beginHandshake()
         }
@@ -49,11 +51,11 @@ class SystemTls(id: PhoneIdentity) {
     fun step(step: Int, data: ByteArray): ByteArray = when (step) {
         0 -> handshake(data)
         1 -> run(data) { seal(it) }
-        else -> run(data) { open(it) }
+        else -> if (client) join(data) else run(data) { open(it) }
     }
 
     private fun handshake(data: ByteArray): ByteArray {
-        val from = ByteBuffer.wrap(data)
+        val from = ByteBuffer.wrap(rest + data)
         val out = ByteArrayOutputStream().apply { write(0) }
         while (true) {
             when (engine.handshakeStatus) {
@@ -63,8 +65,18 @@ class SystemTls(id: PhoneIdentity) {
                 else -> break
             }
         }
+        rest = ByteArray(from.remaining()).also { from.get(it) }
         val done = engine.handshakeStatus.let { it == HandshakeStatus.NOT_HANDSHAKING || it == HandshakeStatus.FINISHED }
         return out.toByteArray().also { it[0] = if (done) 1 else 0 }
+    }
+
+    /** 手机的记录可能跨两帧，不完整的留到下一帧。 */
+    private fun join(data: ByteArray): ByteArray {
+        val from = ByteBuffer.wrap(rest + data)
+        val out = ByteArrayOutputStream(data.size)
+        while (from.hasRemaining()) out.write(open(from) ?: break)
+        rest = ByteArray(from.remaining()).also { from.get(it) }
+        return out.toByteArray()
     }
 
     private inline fun run(data: ByteArray, one: (ByteBuffer) -> ByteArray?): ByteArray {

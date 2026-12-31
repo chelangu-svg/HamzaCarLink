@@ -2,7 +2,7 @@
 //! Android Auto 的手机一侧：版本协商、TLS、服务发现、画面、声音、触摸和行车状态。
 //! 改写自 AARE（https://github.com/prototux/AARE，prototux 及贡献者，GPL-3.0-or-later）。
 //! TLS 由安卓系统完成：有的老车机只支持系统还保留着的旧加密方式。
-mod frame;
+pub(crate) mod frame;
 mod screen;
 mod sink;
 mod sound;

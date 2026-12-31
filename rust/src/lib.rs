@@ -5,5 +5,6 @@ pub mod audio;
 pub mod carbit;
 pub mod carlife;
 pub mod iccoa;
+pub mod receiver;
 mod bridge;
 mod proto;

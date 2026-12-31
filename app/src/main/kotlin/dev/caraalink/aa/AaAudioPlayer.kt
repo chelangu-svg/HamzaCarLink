@@ -28,8 +28,6 @@ class AaAudioPlayer(
     private val context: Context,
     private val sampleRate: Int,
     private val channelCount: Int,
-    /** True only for the on-phone Car Preview session -- see AaServiceDiscovery.configFromSettings(). */
-    private val preview: Boolean = false,
 ) {
 
     companion object {
@@ -97,24 +95,7 @@ class AaAudioPlayer(
         // a connected A2DP device (instead of hoping default routing picks
         // it over the earpiece/speaker) is what "Mic / speaker for Android
         // Auto" = BT preferred now also controls for playback, not just mic.
-        if (preview) {
-            // Car Preview is always played on THIS phone, regardless of the
-            // real car's "Mic / speaker for Android Auto" setting -- that
-            // setting is about the real car's Bluetooth, meaningless here,
-            // and respecting it in preview was a confirmed real regression:
-            // whatever the owner last had it set to for real-car testing
-            // silently carried over and routed preview audio wrong too.
-            // Always force the phone's own speaker in preview instead.
-            val am = context.getSystemService(AudioManager::class.java)
-            val speaker = am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-            if (speaker != null) {
-                runCatching { t.preferredDevice = speaker }
-                logger.log("AA audio (preview) -> built-in speaker (forced)")
-            } else {
-                logger.log("AA audio (preview) -> default routing (no built-in speaker device found)")
-            }
-        } else {
+        run {
             // Unconstrained ("default") routing is the risky case: this app
             // always has an active USB accessory connection to the dongle
             // for the whole session, and PCM has repeatedly shown up as

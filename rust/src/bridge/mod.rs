@@ -4,6 +4,7 @@ mod aap;
 mod carbit;
 mod carlife;
 mod iccoa;
+mod receiver;
 
 use jni::objects::{GlobalRef, JByteArray, JIntArray, JObject, JObjectArray, JString, JValue};
 use jni::sys::{jint, jlong};

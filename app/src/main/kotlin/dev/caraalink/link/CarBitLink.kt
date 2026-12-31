@@ -63,6 +63,8 @@ class CarBitLink private constructor(private val id: Long) {
         /** 车机到现在打开过多少条无线连接。 */
         val accepted get() = CarBitLinkNative.accepted()
         val listening get() = CarBitLinkNative.listening()
+        /** 请车机连回来，阻塞；车机答应了返回真。 */
+        fun hello(host: String, local: String?, packageName: String) = CarBitLinkNative.hello(host, local, packageName)
 
         /** 车机只会从 Wi-Fi 直连过来，手机其他网络上的一律拒绝。 */
         internal fun acceptsInterface(name: String?): Boolean = name?.startsWith("p2p") == true
@@ -80,4 +82,5 @@ internal object CarBitLinkNative {
     @JvmStatic external fun stats(id: Long, verbose: Boolean): LongArray
     @JvmStatic external fun listening(): Boolean
     @JvmStatic external fun accepted(): Int
+    @JvmStatic external fun hello(host: String, local: String?, packageName: String): Boolean
 }

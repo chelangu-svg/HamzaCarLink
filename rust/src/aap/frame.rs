@@ -21,10 +21,12 @@ impl From<io::Error> for Broken { fn from(e: io::Error) -> Self { Broken::Read(e
 struct Partial { total: usize, data: Vec<u8>, encrypted: bool }
 
 /// 读出完整的消息。不同通道的分段可能交错到达。
-pub struct Reader<R> { input: R, partial: HashMap<u8, Partial>, skipping: HashSet<u8> }
+pub struct Reader<R> { input: R, partial: HashMap<u8, Partial>, skipping: HashSet<u8>, tolerant: bool }
 
 impl<R: Read> Reader<R> {
-    pub fn new(input: R) -> Self { Self { input, partial: HashMap::new(), skipping: HashSet::new() } }
+    pub fn new(input: R) -> Self { Self { input, partial: HashMap::new(), skipping: HashSet::new(), tolerant: false } }
+    /// 不核对声明的总长度，没有开头的分段直接丢弃。手机一侧的 Android Auto 有时会这样发。
+    pub fn tolerant(input: R) -> Self { Self { tolerant: true, ..Self::new(input) } }
 
     /// `open` 解密一帧；还没有建立 TLS 时是 None，提前到的加密消息会被跳过。
     pub fn read(&mut self, open: Option<&dyn Fn(&[u8]) -> Result<Vec<u8>, String>>, log: &dyn Fn(String)) -> Result<Message, Broken> {
@@ -56,10 +58,13 @@ impl<R: Read> Reader<R> {
                 let total = u32::from_be_bytes(total) as usize;
                 if total > MAX_MESSAGE { return Err(Broken::Framing(format!("declared message size {total} out of range (ch={channel})"))); }
                 Partial { total, data: Vec::with_capacity(total.min(data.len() * 4)), encrypted: true }
+            } else if self.tolerant && !self.partial.contains_key(&channel) {
+                log(format!("dropping a continuation without a first frame (ch={channel})"));
+                continue;
             } else {
                 self.partial.remove(&channel).ok_or_else(|| Broken::Framing(format!("continuation frame without a first frame (ch={channel})")))?
             };
-            if p.data.len() + data.len() > p.total { return Err(Broken::Framing(format!("reassembled message exceeds declared size {} (ch={channel})", p.total))); }
+            if !self.tolerant && p.data.len() + data.len() > p.total { return Err(Broken::Framing(format!("reassembled message exceeds declared size {} (ch={channel})", p.total))); }
             if self.partial.iter().filter(|(c, _)| **c != channel).map(|(_, p)| p.data.len()).sum::<usize>() + p.data.len() + data.len() > 2 * MAX_MESSAGE {
                 return Err(Broken::Framing(format!("too much partial data buffered (ch={channel})")));
             }

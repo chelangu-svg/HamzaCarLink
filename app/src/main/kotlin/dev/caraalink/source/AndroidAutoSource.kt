@@ -2,9 +2,8 @@ package dev.caraalink.source
 
 import android.os.Handler
 import android.os.Looper
-import dev.caraalink.aa.AaReconnectBus
-import dev.caraalink.aa.AaServiceDiscovery
-import dev.caraalink.aa.AaSessionProbe
+import dev.caraalink.aa.AaLayout
+import dev.caraalink.aa.AaReceiver
 import dev.caraalink.aa.AaVideoDecoder
 import dev.caraalink.aa.AndroidAutoServer
 import dev.caraalink.carlife.TouchAction
@@ -40,9 +39,8 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
         ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
-        AaReconnectBus.onVideoSettingsChanged = null
         // Closing an Android Auto connection mid-handshake wedges its server ("Already connected" later).
-        if (!handover) AaSessionProbe.active?.stop()
+        if (!handover) AaReceiver.active?.stop()
         aaDecoder?.stop()
         aaDecoder = null
     }
@@ -55,7 +53,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
         aaWatchdog.removeCallbacksAndMessages(null)
-        AaSessionProbe.active?.stop()
+        AaReceiver.active?.stop()
         showScreen(CarScreen.CLOSED)
     }
 
@@ -80,7 +78,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
 
     private fun openAndroidAuto() {
         if (gone) return
-        if (AaSessionProbe.active != null) {
+        if (AaReceiver.active != null) {
             showAaSurface()
             return
         }
@@ -114,12 +112,12 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
                 return@Thread
             }
             host.log("openAndroidAuto: starting AA session probe")
-            val probe = AaSessionProbe(context)
+            val probe = AaReceiver(context)
             probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.onAnswered = {
                 ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
-                main.post { if (!gone && AaSessionProbe.active === probe) showAaSurface() }
+                main.post { if (!gone && AaReceiver.active === probe) showAaSurface() }
             }
             probe.start()
             openingAa = false
@@ -170,7 +168,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
      * Auto-recovery for a frozen (not disconnected) AA session: the TCP
      * socket can stay open with no data ever arriving again (head unit
      * reboot on the AA side, a wedged gearhead service, etc.) without
-     * throwing anything AaSessionProbe's own reconnect logic would catch --
+     * throwing anything AaReceiver's own reconnect logic would catch --
      * that logic only fires on an actual socket/TLS error. This pings a
      * session whose video went quiet and, if [aaStalled] says it's dead while
      * the car is actually showing the AA screen, tears down and restarts the
@@ -192,7 +190,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
 
     private val aaWatchdogTick = object : Runnable {
         override fun run() {
-            val probe = AaSessionProbe.active
+            val probe = AaReceiver.active
             if (showingAa) {
                 if (probe == null) {
                     // Session ended on its own (AA's Exit sends SHUTDOWN_REQUEST); don't leave a frozen frame up.
@@ -200,9 +198,10 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
                     watchdogRestartStreak = 0
                     showScreen(CarScreen.CLOSED)
                 } else {
-                    val staleMs = System.currentTimeMillis() - probe.lastVideoFrameAt
-                    if (probe.isConnectionActive) inactiveSince = 0L
-                    if (probe.hasReceivedVideo && !probe.isConnectionActive) {
+                    val status = probe.status()
+                    val staleMs = status.videoSilentMs
+                    if (status.connected) inactiveSince = 0L
+                    if (status.seenVideo && !status.connected) {
                         // The probe owns reconnect backoff, but if it lasts this long the server is gone:
                         // fall back to the Waiting flow instead of leaving the last frame frozen.
                         val now = System.currentTimeMillis()
@@ -217,7 +216,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
                         aaWatchdog.postDelayed(this, AA_WATCHDOG_CHECK_MS)
                         return
                     }
-                    if (!probe.hasReceivedVideo) {
+                    if (!status.seenVideo) {
                         val startupMs = staleMs
                         if (startupMs > AA_WATCHDOG_STARTUP_MS) {
                             // The server accepts but never answers ("goes deaf"); say so instead of a black screen.
@@ -233,7 +232,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
                     val stallThreshold = (AA_WATCHDOG_STALL_MS * (1 shl watchdogRestartStreak.coerceAtMost(3)))
                         .coerceAtMost(AA_WATCHDOG_STALL_MAX_MS)
                     // Read before the ping goes out: its answer counts on the next tick.
-                    val silentMs = System.currentTimeMillis() - probe.lastMessageAt
+                    val silentMs = status.silentMs
                     if (staleMs >= AA_WATCHDOG_CHECK_MS) probe.ping()
                     if (aaStalled(silentMs, staleMs, stallThreshold)) {
                         host.log("AA watchdog: no video frame in ${staleMs}ms, silent for ${silentMs}ms (threshold ${stallThreshold}ms, " +
@@ -257,50 +256,39 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
     private fun showAaSurface() {
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         aaWatchdog.postDelayed(aaWatchdogTick, AA_WATCHDOG_CHECK_MS)
-        // No mid-session resolution/DPI renegotiation exists in AA (confirmed,
-        // see roadmap.md) -- the only way to apply a changed video setting is
-        // a full reconnect, so arm the bus the settings screen signals through.
-        AaReconnectBus.onVideoSettingsChanged = {
-            host.log("AA video settings changed -- reconnecting session")
-            // A tick before the reopen would take the stopped session for an exit and stay on Closed.
-            aaWatchdog.removeCallbacks(aaWatchdogTick)
-            AaSessionProbe.active?.stop()
-            // A warm restart needs a moment for gearhead to tear down the old session.
-            aaWatchdog.postDelayed({ if (mayAutoOpenAa(gone, screen)) openAndroidAuto() }, 1500)
-        }
-        val config = AaServiceDiscovery.configFromSettings(context)
+        val config = AaLayout.of(context)
         val fillMode = AppSettings.aaFillMode(context)
         host.log(
-            "AA config: resolution=${config.resolution.width}x${config.resolution.height} " +
-                "fps=${config.frameRate} density=${config.density} " +
-                "widthMargin=${config.widthMargin} heightMargin=${config.heightMargin} " +
+            "AA config: resolution=${config.width}x${config.height} " +
+                "fps=${config.fps} density=${config.density} " +
+                "widthMargin=${config.marginWidth} heightMargin=${config.marginHeight} " +
                 "autoCrop=${AppSettings.aaAutoCrop(context)} fillMode=$fillMode " +
                 "carScreen=${CarScreenInfo.width}x${CarScreenInfo.height}",
         )
         // A restart dismisses the old presentation while staying in AA; only a real exit
         // (showStatus sets mode away from AA first) should stop the probe in onSurface(null).
-        val myProbe = AaSessionProbe.active
+        val myProbe = AaReceiver.active
         showingAa = true
         host.reportSource("Android Auto 画面传输中")
         host.showVideo(VideoLayer(
-            width = config.resolution.width,
-            height = config.resolution.height,
-            marginWidth = config.widthMargin,
-            marginHeight = config.heightMargin,
+            width = config.width,
+            height = config.height,
+            marginWidth = config.marginWidth,
+            marginHeight = config.marginHeight,
             scale = if (fillMode == AppSettings.AaFillMode.FILL) ScaleMode.FILL else ScaleMode.FIT,
             // AA 的触摸通道按这个节奏上报，更密没有好处。
             moveIntervalMs = 30,
             loading = "正在启动 Android Auto…",
             onSurface = { surface ->
                 if (surface != null) {
-                    val dec = AaVideoDecoder(config.resolution.width, config.resolution.height)
+                    val dec = AaVideoDecoder(config.width, config.height)
                     dec.start(surface)
                     aaDecoder = dec
                     myProbe?.attachVideoSink { ts, nal -> aaDecoder?.feed(ts, nal) }
                 } else {
                     // End the session for real when leaving AA, not on a restart's teardown.
                     if (!showingAa &&
-                        AaSessionProbe.active === myProbe
+                        AaReceiver.active === myProbe
                     ) {
                         myProbe?.stop()
                     }
@@ -315,7 +303,7 @@ class AndroidAutoSource(private val host: SourceHost) : ProjectionSource {
                     TouchAction.MOVE -> 2
                     TouchAction.CANCEL -> null
                 }
-                if (code != null) AaSessionProbe.active?.sendTouch(points.map { Triple(it.x, it.y, it.id) }, index, code)
+                if (code != null) AaReceiver.active?.sendTouch(points.flatMap { listOf(it.x, it.y, it.id) }.toIntArray(), index, code)
             },
         ))
     }

@@ -67,21 +67,6 @@ object AppSettings {
     fun frameRate(context: Context): Int =
         frameRateOverride(context) ?: 30
 
-    /**
-     * Auto-detect replicates the exact formula CarDisplay.attach() already
-     * uses for the car's own virtual display -- scaled off the video's own
-     * [width]x[height], not the phone's screen density (that sized the car
-     * home screen correctly; the phone's own density has nothing to do with
-     * how big things render on the car's panel). Manual is a straight AA
-     * `density` value.
-     */
-    fun videoDpi(context: Context, width: Int, height: Int): Int {
-        if (videoDpiAuto(context)) {
-            return (minOf(width, height) / 720f * 213).toInt().coerceIn(120, 320)
-        }
-        return manualVideoDpi(context)
-    }
-
     /** True if the auto-DPI formula is in use; false means a manual value was set. */
     fun videoDpiAuto(context: Context): Boolean = prefs(context).getBoolean("video_dpi_auto", true)
 
@@ -107,7 +92,7 @@ object AppSettings {
         prefs(context).getBoolean("auto_save_crash_log", true)
 
     /**
-     * When on (default), `AaServiceDiscovery.configFromSettings()` computes
+     * When on (default), `AaLayout.of()` computes
      * `width_margin`/`height_margin` automatically from the car's real
      * reported screen size (CarScreenInfo) vs. the chosen AA resolution's
      * aspect ratio, instead of leaving it at 0 (plain letterbox/pillarbox)
@@ -122,7 +107,7 @@ object AppSettings {
      * Separate from Custom resolution (which is an exact owner-typed WxH):
      * a one-tap "send AA a smaller frame" toggle. AA's own adaptive bitrate
      * is out of our control (confirmed: no bitrate field in its
-     * VideoConfiguration proto at all -- see AaServiceDiscovery docs), so
+     * VideoConfiguration proto at all -- see AaLayout docs), so
      * the one lever left for blockiness is fewer pixels per frame at the
      * same bitrate. Only applies to the plain auto-resolution path --
      * Custom resolution still wins outright when it's set.
@@ -139,7 +124,7 @@ object AppSettings {
     }
 
     /**
-     * AA only offers 9 fixed resolutions (see AaServiceDiscovery), none of
+     * AA only offers 9 fixed resolutions (see AaLayout), none of
      * which matches CarbitLink's own 2.67:1 panel (confirmed: 1920x720) --
      * so AA's video can never exactly fill that screen no matter which of
      * the 9 is picked. FIT (default) letterboxes/pillarboxes so nothing is

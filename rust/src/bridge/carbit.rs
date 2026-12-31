@@ -94,3 +94,11 @@ pub extern "system" fn Java_dev_caraalink_link_CarBitLinkNative_stats(env: JNIEn
 pub extern "system" fn Java_dev_caraalink_link_CarBitLinkNative_listening(_e: JNIEnv, _c: JClass) -> jboolean { listening() as jboolean }
 #[no_mangle]
 pub extern "system" fn Java_dev_caraalink_link_CarBitLinkNative_accepted(_e: JNIEnv, _c: JClass) -> jint { accepted() }
+
+/// 请车机连回来，阻塞到车机回答或放弃。`local` 可以为空。
+#[no_mangle]
+pub extern "system" fn Java_dev_caraalink_link_CarBitLinkNative_hello(mut env: JNIEnv, _c: JClass, host: JString, local: JString, package: JString) -> jboolean {
+    let mut text = |s: &JString| if s.is_null() { None } else { env.get_string(s).ok().map(String::from) };
+    let (Some(host), local, Some(package)) = (text(&host).and_then(|h| h.parse().ok()), text(&local).and_then(|l| l.parse().ok()), text(&package)) else { return 0 };
+    crate::carbit::hello::send(host, local, &package, 10930, std::time::Duration::from_secs(1)) as jboolean
+}

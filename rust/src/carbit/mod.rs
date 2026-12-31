@@ -3,6 +3,7 @@
 //! 改写自 AA-Bridge（https://github.com/alimorgaan/AA-Bridge，Ali Morgan，GPL-3.0）。
 mod adb;
 mod channels;
+pub mod hello;
 mod pump;
 mod qd;
 mod qd_frames;
