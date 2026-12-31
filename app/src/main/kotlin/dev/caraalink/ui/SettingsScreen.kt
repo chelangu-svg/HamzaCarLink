@@ -40,6 +40,8 @@ import dev.caraalink.R
 import dev.caraalink.carplay.CarPlayOutput
 import io.github.hypercar.carplay.CarPlayControl
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.phone.PhoneBrand
+import dev.caraalink.phone.page
 import dev.caraalink.source.CarLifeApp
 import dev.caraalink.source.SourceId
 import dev.caraalink.settings.AppSettings.AudioOutput
@@ -130,7 +132,11 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
             AndroidAutoCertificateRow(c)
             RowDivider(true)
         }
-        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", if (app != null) "${app.label} 不需要；改用谷歌地图时才需要" else "谷歌地图来源需要", icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
+        ValueRow("Root 权限管理", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", when {
+            source == SourceId.GOOGLE_MAPS -> "谷歌地图来源需要"
+            app != null -> "可以不开；开了以后，在后台也能打开 ${app.label}"
+            else -> "当前来源不需要"
+        }, icon = RowIcon(R.drawable.ic_lock, Tile.Navy)) { onOpen(SettingsPage.ROOT) }
     }
     Section("调试日志") {
         SwitchRow("详细协议日志", "排查问题时打开", AppSettings.verboseLogging(c), icon = RowIcon(R.drawable.ic_bug, Tile.Orange)) {
@@ -159,7 +165,8 @@ private fun BackgroundSection(c: Context, app: String?) {
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { tick++ } }
     val exempt = remember(tick) { c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) == true }
     val overlay = remember(tick) { Settings.canDrawOverlays(c) }
-    val autostart = remember { AUTOSTART.takeIf { it.resolveActivity(c.packageManager) != null } }
+    val phone = remember { PhoneBrand.current() }
+    val system = remember { phone.systemName() }
     fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Toast.makeText(c, "系统没有提供这个页面", Toast.LENGTH_SHORT).show() } }
     val self = Uri.parse("package:${c.packageName}")
     Section("后台运行") {
@@ -168,12 +175,13 @@ private fun BackgroundSection(c: Context, app: String?) {
             RowDivider(true)
             ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许在后台直接打开 $app", icon = RowIcon(R.drawable.ic_open_in_new, Tile.Indigo)) { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
         }
-        if (autostart != null) {
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)
+        phone.background?.let { b ->
             RowDivider(true)
-            ValueRow("自启动", "去设置", "HyperOS 需要单独允许", icon = RowIcon(R.drawable.ic_schedule, Tile.Orange)) { open(Intent(autostart)) }
+            ValueRow(b.title, "去设置", "$system 要单独允许：${b.path}", icon = RowIcon(R.drawable.ic_schedule, Tile.Orange)) { open(b.page(c) ?: details) }
         }
         RowDivider(true)
-        ValueRow("应用权限", "去设置", "HyperOS 的“后台弹出界面”在其他权限里", icon = RowIcon(R.drawable.ic_lock, Tile.Grey)) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)) }
+        ValueRow("应用权限", "去设置", phone.popupPath?.takeIf { app != null }?.let { "$system 还要允许“后台弹出界面”：$it" } ?: "通知、附近的设备等权限", icon = RowIcon(R.drawable.ic_lock, Tile.Grey)) { open(details) }
     }
 }
 
@@ -206,8 +214,6 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     return out.toByteArray()
 }
 
-private val AUTOSTART = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
-
 @Composable
 fun CalibrationScreen(onBack: () -> Unit) = Page("触控坐标校准", "推荐在车机上自动校准，这里用来微调", onBack, 24) {
     val c = LocalContext.current
@@ -238,6 +244,8 @@ private fun Tune(title: String, value: Float, range: ClosedFloatingPointRange<Fl
 fun RootScreen(onBack: () -> Unit) = Page("Root 权限管理", "每条命令都会原样列出，执行完即退出，不常驻", onBack, 24) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
+    val source = remember { AppSettings.source(c) }
+    val app = remember { CarLifeApp.entries.firstOrNull { it.source == source }?.label }
     var enabled by remember { mutableStateOf(AppSettings.rootEnabled(c)) }
     var output by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -251,17 +259,21 @@ fun RootScreen(onBack: () -> Unit) = Page("Root 权限管理", "每条命令都�
         }
     }
     Section {
-        SwitchRow("使用 Root", "用来在车机上运行谷歌地图、在后台打开手机车联入口，以及执行下面的命令。关闭后不再调用 su", enabled) { on ->
+        SwitchRow("使用 Root", "用来${when {
+            source == SourceId.GOOGLE_MAPS -> "在车机上运行谷歌地图，以及"
+            app != null -> "在后台打开 $app，以及"
+            else -> ""
+        }}执行下面的命令。关闭后不再调用 su", enabled) { on ->
             if (!on) { enabled = false; AppSettings.setRootEnabled(c, false) } else scope.launch {
                 enabled = true
                 val ok = withContext(Dispatchers.IO) { RootShell.available() }
                 AppSettings.setRootEnabled(c, ok)
                 enabled = ok
-                output = if (ok) "已获得 Root 授权" else "没有获得 Root 授权，请在 KernelSU 或 Magisk 里允许“HamzaCarLink”"
+                output = if (ok) "已获得 Root 授权" else "没有获得 Root 授权，请在 Root 管理器里允许 HamzaCarLink"
             }
         }
     }
-    if (enabled) RootTweak.all(c.packageName).forEach { t ->
+    if (enabled) RootTweak.all(c.packageName, app, PhoneBrand.current() == PhoneBrand.XIAOMI).forEach { t ->
         Section(t.title) {
             Text(t.why, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
             ValueRow("执行", if (busy) "执行中" else "执行", t.apply) { run(t.title, t.apply) }

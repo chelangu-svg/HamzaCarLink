@@ -32,7 +32,7 @@ fun AboutScreen() = Page("关于", "HamzaCarLink ${BuildConfig.VERSION_NAME}") {
         ValueRow("许可", "GPL-3.0", "自由软件，不提供任何担保", RowIcon(R.drawable.ic_info, Tile.Blue))
     }
     Text(
-        "本应用与小米、亿连、百度等公司没有关联，相关名称只用来说明兼容对象。画面和触摸只在手机与车机之间传输，应用不含统计和上报。\n\n行车时请勿操作手机。",
+        "本应用与各手机厂商、车企和车联服务商没有关联，相关名称只用来说明兼容对象。画面和触摸只在手机与车机之间传输，应用不含统计和上报。\n\n行车时请勿操作手机。",
         Modifier.padding(horizontal = 6.dp), fontSize = 13.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

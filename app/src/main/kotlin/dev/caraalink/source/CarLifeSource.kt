@@ -115,7 +115,7 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         host.log("${app.label} not listening after ${waitedMs}ms -- opening the entry again")
         if (!paused) host.showStatus(CarStatus(
             "${app.label} 还没有响应",
-            "请在手机上打开 ${app.label}，确认 CarLife 插件已安装并完成首次授权。",
+            "请在手机上打开 ${app.label}，${app.check}",
             button = "重新启动 ${app.label}",
         ) { launch() })
         launch()

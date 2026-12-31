@@ -61,8 +61,8 @@ object CarPlayOutput {
     }
 
     fun unsupported(source: SourceId, wired: Boolean): String? = when {
-        wired && source !in WIRED_SOURCES -> "有线 CarPlay 目前只支持小米 CarWith、OPPO Car+ 和测试画面"
-        !wired && sourceKey(source) == null -> "无线 CarPlay 不支持这个来源"
+        wired && source !in WIRED_SOURCES -> if (sourceKey(source) != null) "有线 CarPlay 暂不支持${source.title}，可以改用无线 CarPlay" else "有线 CarPlay 暂不支持${source.title}"
+        !wired && sourceKey(source) == null -> "无线 CarPlay 暂不支持${source.title}"
         else -> null
     }
 

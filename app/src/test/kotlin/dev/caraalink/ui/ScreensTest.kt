@@ -292,6 +292,22 @@ class ScreensTest {
 
     @Test fun calibration() { show { CalibrationScreen {} }; shot("calibration") }
     @Test fun root() { show { RootScreen {} }; shot("root") }
-    @Test fun help() { show { HelpScreen {} }; shot("help") }
+    @Test fun help() { show { HelpScreen(dev.caraalink.source.SourceId.CARWITH, dev.caraalink.settings.AppSettings.Output.CARBITLINK) {} }; shot("help") }
+    @Test fun settingsFollowThePhoneBrand() {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("HONOR"); org.robolectric.shadows.ShadowBuild.setBrand("HONOR")
+        AppSettings.setSource(rule.activity, SourceId.HONOR_AUTO)
+        show(1) { SettingsScreen(0) {} }
+        rule.onNodeWithText("应用启动管理").assertExists()
+        rule.onNodeWithText("MagicOS 要单独允许", substring = true).assertExists()
+        rule.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("CarWith", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("应用启动管理").performScrollTo()
+        shot("settings-honor")
+    }
+    @Test fun helpAndroidAuto() {
+        show { HelpScreen(dev.caraalink.source.SourceId.ANDROID_AUTO, dev.caraalink.settings.AppSettings.Output.AUTO) {} }
+        rule.onNodeWithText("打开 Android Auto 设置").assertExists()
+        shot("help-aa")
+    }
     @Test fun about() { show(2) { AboutScreen() }; shot("about") }
 }

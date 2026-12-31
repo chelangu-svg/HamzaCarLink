@@ -34,7 +34,7 @@
     <string name="status_enable_wifi">开启手机 Wi-Fi</string>
     <string name="status_enable_location">开启系统定位服务</string>
     <string name="status_enable_shizuku">安装、启动 Shizuku 并授权 HamzaCarLink</string>
-    <string name="status_enable_carwith">安装并启用系统 CarWith 或 Car+</string>
+    <string name="status_enable_carwith">启用手机自带的车联</string>
     <string name="status_vehicle_projection_entry_unavailable">本轮车联启动入口已不可用</string>
     <string name="status_source">选择车机画面来源</string>
     <string name="status_enable_overlay">允许悬浮窗权限，以便上车自动唤醒</string>
@@ -109,7 +109,7 @@
     <string name="status_no_ping">系统无法执行 Ping，请检查 Wi-Fi 后重试。</string>
     <string name="status_port_ok">投屏端口 TCP 8888 可以连接。</string>
     <string name="status_port_failed">投屏端口 TCP 8888 连接失败。</string>
-    <string name="status_carwith_failed">CarWith 源端守候服务准备失败</string>
+    <string name="status_carwith_failed">手机车联没有准备好，请重试</string>
     <string name="status_wifi_invite_timeout">同车 Wi-Fi 恢复等待邀请超时</string>
     <string name="status_wifi_expired">同车 Wi-Fi 恢复已失效</string>
     <string name="status_no_ip">端点无可用 IP（0x5703 有凭据、0x4301 未给出地址）</string>

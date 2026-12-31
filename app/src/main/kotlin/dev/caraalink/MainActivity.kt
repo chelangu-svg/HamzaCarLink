@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         var changes by remember { mutableIntStateOf(0) }
         GlassScaffold(MENU, pager, sub, subPage = {
             when (it) {
-                SubPage.HELP -> HelpScreen(back)
+                SubPage.HELP -> HelpScreen(AppSettings.source(this), AppSettings.output(this), back)
                 SubPage.NEARBY -> NearbyCarsScreen(back) { sub = null }
                 SubPage.CALIBRATION -> CalibrationScreen(back)
                 SubPage.ROOT -> RootScreen(back)
@@ -268,7 +268,11 @@ class MainActivity : ComponentActivity() {
         val usb = getSystemService(UsbManager::class.java)
         val accessory = usb.accessoryList?.firstOrNull()
         when {
-            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开${if (AppSettings.output(this) == Output.ANDROID_AUTO) " Android Auto " else "亿连或手机互联"}页面。"
+            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开${when (AppSettings.output(this)) {
+                Output.ANDROID_AUTO -> " Android Auto "
+                Output.CARBITLINK -> "亿连或手机互联"
+                else -> "手机互联"
+            }}页面。"
             usb.hasPermission(accessory) -> startCableSession(accessory)
             else -> usb.requestPermission(accessory, PendingIntent.getBroadcast(this, 1,
                 Intent(ACTION_USB_PERMISSION).setPackage(packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

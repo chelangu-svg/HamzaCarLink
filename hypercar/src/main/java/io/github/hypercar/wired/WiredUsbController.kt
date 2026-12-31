@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object WiredUsbController {
     private const val TAG = "HamzaCarLinkWired"
-    private const val NO_ROOT = "没有拿到 Root 权限，请在 KernelSU 或 Magisk 里允许 HamzaCarLink"
+    private const val NO_ROOT = "没有拿到 Root 权限，请在 Root 管理器里允许 HamzaCarLink"
     private const val VIDEO_WIDTH = 800
     private const val VIDEO_HEIGHT = 456
     private const val VIDEO_FPS = 60

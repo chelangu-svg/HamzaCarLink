@@ -30,7 +30,8 @@ object RootShell {
 /** 一项可撤销的系统设置。界面会把两条命令原样显示给用户。 */
 class RootTweak(val title: String, val why: String, val apply: String, val revert: String) {
     companion object {
-        fun all(pkg: String) = listOf(
+        /** [app] 是要在后台打开的车联应用，来源不需要时为 null；[xiaomi] 表示系统有小米自己的“后台弹出界面”权限。 */
+        fun all(pkg: String, app: String?, xiaomi: Boolean) = listOfNotNull(
             RootTweak(
                 "加入电池优化白名单",
                 "息屏后系统不会冻结本应用，画面不中断。",
@@ -39,10 +40,10 @@ class RootTweak(val title: String, val why: String, val apply: String, val rever
             ),
             RootTweak(
                 "允许后台弹出界面",
-                "插上车机时，本应用在后台也能打开 CarWith 入口。数字 10021 是 MIUI/HyperOS 自有的权限编号，其它系统会报错，可以忽略。",
-                "appops set $pkg SYSTEM_ALERT_WINDOW allow; appops set $pkg 10021 allow",
-                "appops set $pkg SYSTEM_ALERT_WINDOW default; appops set $pkg 10021 default",
-            ),
+                "插上车机时，本应用在后台也能打开 $app。" + if (xiaomi) "10021 是小米系统里“后台弹出界面”的编号。" else "",
+                "appops set $pkg SYSTEM_ALERT_WINDOW allow" + if (xiaomi) "; appops set $pkg 10021 allow" else "",
+                "appops set $pkg SYSTEM_ALERT_WINDOW default" + if (xiaomi) "; appops set $pkg 10021 default" else "",
+            ).takeIf { app != null },
         )
     }
 }

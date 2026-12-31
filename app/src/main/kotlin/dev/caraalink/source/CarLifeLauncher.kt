@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import dev.caraalink.R
 import dev.caraalink.connection.AppVisibility
+import dev.caraalink.phone.PhoneBrand
 import dev.caraalink.root.RootShell
 import dev.caraalink.settings.AppSettings
 
@@ -25,9 +26,11 @@ class Route(val activity: String? = null, val action: String? = null, val uri: S
  * 小米、OPPO 的入口打开后服务自己就起来，说 CarLife 4.1。其它几家要用户在它们的无线 CarLife 页面里
  * 点一下“开始连接”（[guide]），说哪个版本也不确定，由 CarLifeClient 自动识别。
  */
-enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null, val brand: String? = null) {
-    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity")), brand = "小米、红米"),
-    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity")), brand = "OPPO、一加、真我"),
+enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null, val brand: String? = null,
+    /** 打开后一直没响应时，让用户检查什么。 */
+    val check: String = "确认它在手机上能正常使用。") {
+    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity")), brand = "小米、红米", check = "确认 CarWith 开关已打开，“CarLife 连接”插件已安装并授权。"),
+    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity")), brand = "OPPO、一加、真我", check = "确认 Car+ 已启用并完成首次授权。"),
     VIVO(SourceId.VIVO_JOVI, "Jovi InCar", "com.vivo.carlauncher", listOf(
         Route(action = "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
         Route("com.vivo.connectguide.activity.connect.CarLifeWlanConnectActivity", "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
@@ -60,7 +63,11 @@ object CarLifeLauncher {
                 app.guided -> "实验功能，每次要在手机上点一下“开始连接”"
                 else -> "手机自带，投屏时手机可以照常用"
             }
-            MISSING -> app.brand?.let { "$it 手机自带，这台手机没有" } ?: "这台手机没有安装 ${app.label}"
+            MISSING -> when {
+                PhoneBrand.current().source == app.source -> "这台手机上没有找到 ${app.label}，请先更新或启用它"
+                app.brand != null -> "${app.brand}手机自带，这台手机没有"
+                else -> "这台手机没有安装 ${app.label}"
+            }
             DISABLED -> "${app.label} 已被停用，请在系统设置里启用"
             NO_ENTRY -> "当前 ${app.label} 版本没有可用的本机接入口"
         }

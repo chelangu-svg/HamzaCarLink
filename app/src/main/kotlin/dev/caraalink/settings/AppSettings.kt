@@ -3,6 +3,7 @@ package dev.caraalink.settings
 import android.content.Context
 import androidx.preference.PreferenceManager
 import dev.caraalink.link.TouchCalibration
+import dev.caraalink.phone.PhoneBrand
 import dev.caraalink.source.SourceId
 import dev.caraalink.video.ScaleMode
 import dev.caraalink.wireless.RememberedCar
@@ -160,7 +161,7 @@ object AppSettings {
 
     // --- HamzaCarLink ---
 
-    fun source(context: Context): SourceId = SourceId.of(prefs(context).getString("source", null))
+    fun source(context: Context): SourceId = prefs(context).getString("source", null)?.let(SourceId::of) ?: PhoneBrand.defaultSource(context)
     fun setSource(context: Context, id: SourceId) = put(context, "source", id.key)
 
     /** 没选过时用自动；旧版本留下的“输出到本机”和“无线优先”照旧生效。 */

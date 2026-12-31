@@ -124,7 +124,7 @@ fun HomeScreen(m: HomeModel, a: HomeActions) = Page("HamzaCarLink", "把手机�
                 Choice(Output.ANDROID_AUTO, Output.ANDROID_AUTO.title, "实验功能，只支持有线；很多原厂车机只认谷歌证书，可能拒绝连接"),
                 *(if (m.carPlay) arrayOf(
                     Choice(Output.CARPLAY_WIRELESS, Output.CARPLAY_WIRELESS.title, "实验功能，车机要支持无线 CarPlay"),
-                    Choice(Output.CARPLAY_WIRED, Output.CARPLAY_WIRED.title, "实验功能，需要 Root；小米 MIX Flip 2、OPPO Find N3 有专用组件，其他手机用通用方式"),
+                    Choice(Output.CARPLAY_WIRED, Output.CARPLAY_WIRED.title, "实验功能，需要 Root，用数据线连接"),
                 ) else emptyArray()),
                 Choice(Output.LOCAL, Output.LOCAL.title, "在手机上预览并操作，不需要车机"),
             ), m.output, icon = RowIcon(R.drawable.ic_directions_car, Tile.Teal), onPick = a.onOutput)
