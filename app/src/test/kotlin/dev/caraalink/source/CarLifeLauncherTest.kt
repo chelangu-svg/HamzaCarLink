@@ -32,7 +32,7 @@ class CarLifeLauncherTest {
         val list = SourceCatalog.list(context)
         for (id in listOf(SourceId.CARWITH, SourceId.OPPO_CAR, SourceId.VIVO_JOVI, SourceId.HONOR_AUTO)) {
             val entry = list.first { it.id == id }
-            assertTrue(!entry.ready && "手机自带，这台手机没有" in entry.note)
+            assertTrue(!entry.ready && entry.note.startsWith("仅"))
         }
         assertTrue(list.none { it.id == SourceId.SAMSUNG_CARLINK || it.id == SourceId.BAIDU_CARLIFE })
     }

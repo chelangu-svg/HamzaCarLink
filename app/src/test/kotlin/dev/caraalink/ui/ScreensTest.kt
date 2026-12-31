@@ -67,9 +67,8 @@ class ScreensTest {
         rule.setContent { BridgeTheme { GlassScaffold(menu, rememberPagerState(first) { menu.size }, sub, { subPage() }, page) } }
 
     /** 用硬件渲染截图，液态玻璃的模糊和折射才会画出来。 */
-    private fun shot(name: String) {
+    private fun shot(name: String, v: View = rule.activity.window.decorView) {
         rule.waitForIdle()
-        val v: View = rule.activity.window.decorView
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         ImageReader.newInstance(v.width, v.height, PixelFormat.RGBA_8888, 1).use { reader ->
             val node = RenderNode("shot").apply { setPosition(0, 0, v.width, v.height) }
@@ -98,7 +97,7 @@ class ScreensTest {
 
     private val sources = listOf(Choice(SourceId.CARWITH, "小米 CarWith"), Choice(SourceId.TEST_PATTERN, "测试画面"))
     private fun model(ui: HomeUi, output: Output = Output.CARBITLINK, wireless: Boolean = false) = HomeModel(
-        ui, sources, SourceId.CARWITH, output, true, wireless, null, "1920 × 720", "30 fps")
+        ui, sources, SourceId.CARWITH, output, true, wireless, null, "1920 × 720", "30")
 
     @Test
     fun homeIdle() {
@@ -151,8 +150,7 @@ class ScreensTest {
     fun choosingASettingSavesIt() {
         show(1) { SettingsScreen(0) {} }
         shot("settings")
-        rule.onNodeWithText("帧率").performClick()
-        rule.onNodeWithText("60 帧").performClick()
+        rule.onNodeWithText("60").performScrollTo().performClick()
         assertEquals(60, AppSettings.frameRateOverride(rule.activity))
         // 先滚到底再回来，让这一行停在屏幕上方，不被悬浮菜单挡住。
         rule.onNodeWithText("清空日志").performScrollTo()
@@ -165,7 +163,7 @@ class ScreensTest {
     @Test
     fun settingsFollowTheChosenSource() {
         var revision by androidx.compose.runtime.mutableIntStateOf(0)
-        val rows = listOf("分辨率", "画面比例", "谷歌地图界面大小", "视频直通（实验）", "音频输出方式", "悬浮窗权限")
+        val rows = listOf("分辨率", "画面比例", "谷歌地图界面大小", "视频直通（实验）", "音频输出", "悬浮窗权限")
         AppSettings.setSource(rule.activity, SourceId.CARWITH)
         show(1) { SettingsScreen(revision) {} }
         for ((source, shown) in listOf(
@@ -179,7 +177,7 @@ class ScreensTest {
             rule.runOnIdle { revision++ }
             rule.waitForIdle()
             for (row in rows) rule.onAllNodesWithText(row).assertCountEquals(if (row in shown) 1 else 0)
-            for (row in listOf("帧率", "触控坐标校准", "断线重连", "Root 权限管理")) rule.onAllNodesWithText(row).assertCountEquals(1)
+            for (row in listOf("帧率", "触控校准", "断线重连", "Root")) rule.onAllNodesWithText(row).assertCountEquals(1)
             if (source == SourceId.GOOGLE_MAPS) shot("settings-maps")
         }
     }
@@ -298,7 +296,7 @@ class ScreensTest {
         AppSettings.setSource(rule.activity, SourceId.HONOR_AUTO)
         show(1) { SettingsScreen(0) {} }
         rule.onNodeWithText("应用启动管理").assertExists()
-        rule.onNodeWithText("MagicOS 要单独允许", substring = true).assertExists()
+        rule.onNodeWithText("MagicOS 需要单独允许", substring = true).assertExists()
         rule.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
         rule.onNodeWithText("CarWith", substring = true).assertDoesNotExist()
         rule.onNodeWithText("应用启动管理").performScrollTo()
@@ -309,5 +307,18 @@ class ScreensTest {
         rule.onNodeWithText("打开 Android Auto 设置").assertExists()
         shot("help-aa")
     }
+    @Test fun theEndsOfTheRoadOpenTheChoices() {
+        var output: Output? = null
+        show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions(onOutput = { output = it })) }
+        rule.onNodeWithText("CarBitLink ▾").performClick()
+        rule.onNodeWithText("无线 CarPlay").assertExists()
+        rule.waitForIdle()
+        shot("sheet", org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)
+        rule.onNodeWithText("Android Auto 车机").performClick()
+        assertEquals(Output.ANDROID_AUTO, output)
+        rule.onNodeWithText("无线 CarPlay").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "+night") fun settingsDark() { show(1) { SettingsScreen(0) {} }; shot("settings-dark") }
+    @Test fun settingsCarWith() { AppSettings.setSource(rule.activity, SourceId.CARWITH); show(1) { SettingsScreen(0) {} }; shot("settings-carwith") }
     @Test fun about() { show(2) { AboutScreen() }; shot("about") }
 }

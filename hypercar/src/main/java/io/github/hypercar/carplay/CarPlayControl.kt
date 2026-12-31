@@ -49,11 +49,11 @@ object CarPlayControl {
     )
 
     enum class Need(val title: String, val note: String) {
-        PERMISSIONS("附近设备和通知权限", "用来连接车机的蓝牙和 Wi-Fi"),
-        BLUETOOTH("手机蓝牙", "车机通过蓝牙找到手机"),
-        WIFI("手机 Wi-Fi", "画面通过 Wi-Fi 传到车机"),
-        LOCATION("系统定位服务", "这个安卓版本连接车机 Wi-Fi 时需要"),
-        OVERLAY("悬浮窗权限", "上车自动连接需要，不用自动连接可以不开"),
+        PERMISSIONS("附近设备和通知权限", "用于连接车机"),
+        BLUETOOTH("手机蓝牙", "车机通过蓝牙查找手机"),
+        WIFI("手机 Wi-Fi", "画面通过 Wi-Fi 传输"),
+        LOCATION("系统定位服务", "当前安卓版本连接车机时需要"),
+        OVERLAY("悬浮窗权限", "仅自动连接需要"),
     }
 
     class CarModel(val id: String, val group: String, val title: String, val detail: String, val hint: String?)
@@ -75,12 +75,12 @@ object CarPlayControl {
         fun of(title: String, detail: String, step: Int) = Status(title, detail, step, active, busy = s.busy)
         return when (s.stage) {
             Stage.IDLE -> of("未连接", "用数据线连接车机，再点“开始连接”", 0)
-            Stage.STARTING -> of("正在准备", "正在把手机 USB 切换到 CarPlay 模式", 1)
+            Stage.STARTING -> of("正在准备", "正在切换手机的 USB 模式", 1)
             Stage.WAITING_CAR -> of("等待车机", "请插好数据线，并在车机上打开 CarPlay", 1)
-            Stage.HANDSHAKE -> of("正在连接", "车机已识别，正在建立连接", 2)
+            Stage.HANDSHAKE -> of("正在连接", "已识别车机", 2)
             Stage.CONNECTED -> of("车机已连接", "正在准备画面", 3)
             Stage.STREAMING -> of("已连接", "拔线前请先点“断开连接”", 4)
-            Stage.STOPPING -> of("正在断开", "完成前先不要拔线", 1)
+            Stage.STOPPING -> of("正在断开", "完成前请勿拔线", 1)
             Stage.FAILED -> Status(if (s.mustStop) "先断开再拔线" else "连接失败", s.error ?: "请重新插线后再试", 0, active = s.mustStop, problem = true)
         }
     }
@@ -88,13 +88,13 @@ object CarPlayControl {
     internal fun wirelessStatus(context: Context, s: SessionSnapshot, canMakeDiscoverable: Boolean): Status {
         val base = when (val link = s.homeLink) {
             LinkState.Idle -> if (SettingsStore.autoConnect && !SettingsStore.standbyPaused && StartupRequirements.read(context).automaticReady)
-                Status("等待上车", "上车后会自动连接，也可以直接点“开始连接”", 0, false)
+                Status("等待上车", "上车后自动连接，也可以直接点“开始连接”", 0, false)
             else Status("未连接", "点“开始连接”，再到车机上打开 CarPlay", 0, false)
-            is LinkState.Negotiating -> if (link.mfiRejected) Status("车机验证没有通过", "正在等车机重试。一直不行，就换一个车型再试", 1, true, problem = true)
+            is LinkState.Negotiating -> if (link.mfiRejected) Status("车机验证未通过", "正在等待车机重试，仍无法连接时请更换车型", 1, true, problem = true)
             else plainStep(link.step).let { (text, step) -> Status("正在连接", text ?: link.step.localizedStatus(context), step, true) }
             is LinkState.Connected -> {
                 val shown = s.pipeline.writtenFrames > 0
-                Status("已连接", if (shown) "正在向 ${carName(context, link)} 传输画面" else "${carName(context, link)} 已连上，正在准备画面", if (shown) 4 else 3, true)
+                Status("已连接", if (shown) "正在向 ${carName(context, link)} 传输画面" else "${carName(context, link)} 已连接，正在准备画面", if (shown) 4 else 3, true)
             }
             is LinkState.Failed -> Status("连接失败", link.profileBlock?.display(context) ?: link.reason.localizedStatus(context), 0, false, problem = true)
             LinkState.Stopping -> Status("正在断开", "马上就好", 1, true, busy = true)

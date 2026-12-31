@@ -42,7 +42,7 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         host.log("${app.label} version=${CarLifeLauncher.version(context, app)} state=$state")
         if (state != CarLifeLauncher.Availability.READY) {
             host.reportSource(state.note(app))
-            host.showStatus(CarStatus("无法启动 ${app.label}", state.note(app)))
+            host.showStatus(CarStatus("无法打开 ${app.label}", state.note(app)))
             return
         }
         host.showStatus(if (app.guided) guide() else CarStatus("正在启动 ${app.label}…", busy = true))
@@ -97,8 +97,8 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         if (stopped) return
         host.reportSource(when (state) {
             CarLifeState.IDLE -> "${app.label} 未连接"
-            CarLifeState.WAITING_LISTENER -> "等待 ${app.label} 就绪" + (detail?.let { "（$it）" } ?: "")
-            CarLifeState.HANDSHAKING -> "正在与 ${app.label} 握手"
+            CarLifeState.WAITING_LISTENER -> "正在等待 ${app.label}" + (detail?.let { "（$it）" } ?: "")
+            CarLifeState.HANDSHAKING -> "正在连接 ${app.label}"
             CarLifeState.WAITING_VIDEO -> "${app.label} 已连接，等待画面"
             CarLifeState.STREAMING -> "${app.label} 画面传输中"
         })
@@ -114,9 +114,9 @@ class CarLifeSource(private val host: SourceHost, private val app: CarLifeApp) :
         }
         host.log("${app.label} not listening after ${waitedMs}ms -- opening the entry again")
         if (!paused) host.showStatus(CarStatus(
-            "${app.label} 还没有响应",
-            "请在手机上打开 ${app.label}，${app.check}",
-            button = "重新启动 ${app.label}",
+            "${app.label} 没有响应",
+            "请在手机上打开 ${app.label}。${app.check}",
+            button = "重新打开 ${app.label}",
         ) { launch() })
         launch()
     }

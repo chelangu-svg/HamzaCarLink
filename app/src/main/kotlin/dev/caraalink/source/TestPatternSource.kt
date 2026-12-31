@@ -38,7 +38,7 @@ class TestPatternView(context: Context, private val log: (String) -> Unit) : Vie
     private val clock = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     private var fingers = emptyList<Finger>()
-    private var last = "点按、滑动、长按试试触摸"
+    private var last = "点按或滑动，检查触控位置"
     private var frames = 0
     private var fpsAt = SystemClock.uptimeMillis()
     private var fps = 0
@@ -82,7 +82,7 @@ class TestPatternView(context: Context, private val log: (String) -> Unit) : Vie
             c.drawCircle(cx, cy, 36f, touch)
             c.drawLine(cx - 60, cy, cx + 60, cy, touch)
             c.drawLine(cx, cy - 60, cx, cy + 60, touch)
-            c.drawText("请点准第 ${s + 1} 个十字的中心", w / 2, h * 0.70f, text)
+            c.drawText("请点第 ${s + 1} 个十字的中心", w / 2, h * 0.70f, text)
         }
         for (f in fingers) {
             c.drawLine(f.x, 0f, f.x, h, touch)
@@ -119,7 +119,7 @@ class TestPatternView(context: Context, private val log: (String) -> Unit) : Vie
                 step = null
                 val fix = TouchCalibration.fromTaps(TARGETS[0], firstTap, TARGETS[1], p)
                 if (fix == null) {
-                    last = "校准点偏差过大，未保存，请重试"
+                    last = "偏差过大，未保存，请重试"
                 } else {
                     // 这里收到的坐标已经套用过旧校准，要叠加上去。
                     val merged = fix.after(baseline)

@@ -11,22 +11,22 @@ data class HomeUi(val title: String, val detail: String, val step: Int, val acti
     companion object { const val STEPS = 4 }
 }
 
-fun homeUi(s: ConnectionSnapshot): HomeUi {
+fun homeUi(s: ConnectionSnapshot, hint: String = "用数据线连接车机，再点“开始连接”"): HomeUi {
     val source = s.sourceStatus
     return when {
         s.phase == ConnectionPhase.STREAMING -> HomeUi(
             "已连接", source ?: "正在向车机传输画面",
             if (source?.contains("传输中") == true) 4 else 3, active = true)
-        s.wireless == WirelessPhase.SEARCHING -> HomeUi("正在查找车机", "请让车机停留在手机互联页面，并靠近车机", 1, true)
-        s.wireless == WirelessPhase.CONNECTING -> HomeUi("正在连接", "正在与 ${s.target?.name ?: "车机"} 建立无线连接", 2, true)
-        s.wireless == WirelessPhase.RECONNECTING -> HomeUi("正在重连", "无线连接中断，正在找回 ${s.target?.name ?: "车机"}", 1, true)
+        s.wireless == WirelessPhase.SEARCHING -> HomeUi("正在查找车机", "请让车机停在手机互联页面，并靠近车机", 1, true)
+        s.wireless == WirelessPhase.CONNECTING -> HomeUi("正在连接", "正在无线连接 ${s.target?.name ?: "车机"}", 2, true)
+        s.wireless == WirelessPhase.RECONNECTING -> HomeUi("正在重连", "连接中断，正在找回 ${s.target?.name ?: "车机"}", 1, true)
         s.link == CarLink.CABLE && s.phase == ConnectionPhase.ERROR -> HomeUi("正在重试", s.lastError ?: "连接中断", 1, true, problem = true)
-        s.link == CarLink.CABLE -> HomeUi("正在连接", "已识别 ${s.carName ?: s.accessoryManufacturer ?: "车机"}，正在协商", 2, true)
-        s.wireless == WirelessPhase.NOT_FOUND -> HomeUi("没有找到车机", "确认车机已打开手机互联页面，再试一次", 0, false, true)
-        s.wireless == WirelessPhase.FAILED -> HomeUi("连接失败", "车机没有响应无线连接请求", 0, false, true)
-        s.wireless == WirelessPhase.WIFI_OFF -> HomeUi("请打开 Wi-Fi", "无线连接需要打开 Wi-Fi，不必加入任何网络", 0, false, true)
+        s.link == CarLink.CABLE -> HomeUi("正在连接", "已识别 ${s.carName ?: s.accessoryManufacturer ?: "车机"}", 2, true)
+        s.wireless == WirelessPhase.NOT_FOUND -> HomeUi("没有找到车机", "请确认车机停在手机互联页面，再试一次", 0, false, true)
+        s.wireless == WirelessPhase.FAILED -> HomeUi("连接失败", "车机没有响应，请再试一次", 0, false, true)
+        s.wireless == WirelessPhase.WIFI_OFF -> HomeUi("请打开 Wi-Fi", "只需打开开关，不必加入网络", 0, false, true)
         s.phase == ConnectionPhase.ERROR -> HomeUi("未连接", s.lastError ?: "上次连接异常结束", 0, false, true)
-        else -> HomeUi("未连接", "选好来源和连接方式后点“开始连接”", 0, false)
+        else -> HomeUi("未连接", hint, 0, false)
     }
 }
 

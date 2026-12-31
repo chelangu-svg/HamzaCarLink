@@ -45,7 +45,7 @@ object Updater {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "check failed: $e")
-                State.Failed("检查失败，请检查网络后重试")
+                State.Failed("检查失败，请检查网络")
             }
         }
     }
@@ -68,7 +68,7 @@ object Updater {
             } catch (e: Exception) {
                 Log.w(TAG, "download failed: $e")
                 file.delete()
-                State.Failed(if (e is CorruptDownload) "安装包不完整，请重新下载" else "下载失败，请检查网络后重试", release)
+                State.Failed(if (e is CorruptDownload) "安装包不完整，请重新下载" else "下载失败，请检查网络", release)
             }
         }
     }

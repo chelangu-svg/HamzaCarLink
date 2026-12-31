@@ -25,8 +25,8 @@ android {
         minSdk = 29
         targetSdk = 34
         // -PtestVersionCode 只用来在本地验证应用内更新
-        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 19
-        versionName = "1.5.3"
+        versionCode = providers.gradleProperty("testVersionCode").orNull?.toInt() ?: 20
+        versionName = "1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")

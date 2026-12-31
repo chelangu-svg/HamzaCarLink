@@ -22,3 +22,8 @@ HamzaCarLink 以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。再分发�
 | [CarMode](https://github.com/tanzhiping01/CarMode) | tanzhiping01 | 源码未公开 | 仅参考界面布局和交互，没有使用其代码或素材 |
 
 修改始于 2026 年 12 月。小米、CarWith、亿连、CarbitLink、CarLife、Android Auto 等名称属于各自的权利人，这里只用来说明兼容对象。
+
+## 字体
+
+- 站酷庆科黄油体（ZCOOL QingKe HuangYou），Copyright 2018 The ZCOOL QingKe HuangYou Project Authors，SIL Open Font License 1.1。只保留了常用字。许可全文见 `app/src/main/assets/licenses/ZCOOLQingKeHuangYou-OFL.txt`。
+- Barlow Condensed，Copyright 2017 The Barlow Project Authors，SIL Open Font License 1.1。许可全文见 `app/src/main/assets/licenses/BarlowCondensed-OFL.txt`。

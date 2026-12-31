@@ -20,14 +20,14 @@ object SourceCatalog {
         val maps = AppSource.installed(context, AppSource.GOOGLE_MAPS)
         val root = AppSettings.rootEnabled(context)
         add(Entry(SourceId.GOOGLE_MAPS, maps && root, when {
-            !maps -> "这台手机没有安装谷歌地图"
-            !root -> "需要 Root，请到设置 → Root 权限管理里打开"
-            else -> "手机上的谷歌地图在车机上独立运行"
+            !maps -> "未安装谷歌地图"
+            !root -> "需要 Root，请在设置中启用"
+            else -> "地图在车机上独立运行"
         }))
         if (installed(context, ANDROID_AUTO)) {
-            add(Entry(SourceId.ANDROID_AUTO, true, "要先在 Android Auto 设置里启动车机服务器，步骤见连接帮助"))
+            add(Entry(SourceId.ANDROID_AUTO, true, "需先启动车机服务器，见连接帮助"))
         }
-        add(Entry(SourceId.TEST_PATTERN, true, "检查车机连接、画面比例和触控，不依赖任何车联应用"))
+        add(Entry(SourceId.TEST_PATTERN, true, "检查车机连接和触控"))
     }
 
     fun create(id: SourceId, host: SourceHost): ProjectionSource = when (id) {

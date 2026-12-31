@@ -65,6 +65,7 @@ import dev.caraalink.ui.SettingsPage
 import dev.caraalink.ui.SettingsScreen
 import dev.caraalink.ui.carToRetry
 import dev.caraalink.ui.homeUi
+import dev.caraalink.ui.idleHint
 import dev.caraalink.ui.isRepeatedAttach
 import dev.caraalink.ui.shouldAutoConnect
 import dev.caraalink.ui.startWireless
@@ -200,16 +201,16 @@ class MainActivity : ComponentActivity() {
             HomeModel(
                 ui = when {
                     cp != null -> HomeUi(cp.title, cp.detail, cp.step, cp.active, cp.problem)
-                    carPlayOn -> HomeUi("未连接", "正在读取连接状态", 0, false)
-                    else -> homeUi(snapshot)
+                    carPlayOn -> HomeUi("未连接", "正在读取状态", 0, false)
+                    else -> homeUi(snapshot, idleHint(output, AppSettings.preferWireless(this)))
                 },
                 sources = sources,
                 source = AppSettings.source(this),
                 output = AppSettings.output(this), carPlay = CarPlayOutput.available,
                 wireless = AppSettings.preferWireless(this),
                 carName = AppSettings.wirelessCar(this)?.name,
-                resolution = if (carPlayOn) cp?.resolution ?: "连接后显示" else snapshot.videoSize?.let { "${it.first} × ${it.second}" } ?: "连接后显示",
-                fps = if (carPlayOn) cp?.fps?.let { "$it fps" } ?: "连接后显示" else if (streaming) "$fps fps" else "连接后显示",
+                resolution = if (carPlayOn) cp?.resolution else snapshot.videoSize?.let { "${it.first} × ${it.second}" },
+                fps = if (carPlayOn) cp?.fps?.toString() else if (streaming) "$fps" else null,
                 notice = notice,
                 protocol = if (carPlayOn) null else snapshot.protocol,
                 carPlayInfo = if (!carPlayOn) null else CarPlayInfo(
@@ -240,7 +241,7 @@ class MainActivity : ComponentActivity() {
             onModel = onModel,
             onMakeDiscoverable = { CarPlayControl.makeDiscoverable(discoverability) },
             onResetPairing = { scope.launch { notice = CarPlayControl.resetFailedPairing(this@MainActivity) } },
-            onOpenPhoneApp = { if (!CarPlayControl.openPhoneCarLife(this)) notice = "打不开手机车联，请从手机设置里进入" },
+            onOpenPhoneApp = { if (!CarPlayControl.openPhoneCarLife(this)) notice = "无法打开手机车联，请从手机设置进入" },
         ))
     }
 
@@ -248,7 +249,7 @@ class MainActivity : ComponentActivity() {
         notice = null
         val chosen = SourceCatalog.list(this).firstOrNull { it.id == AppSettings.source(this) }
         if (chosen == null || !chosen.ready) {
-            notice = chosen?.note ?: "当前来源不可用，请换一个"
+            notice = chosen?.note ?: "当前来源不可用，请更换"
             return
         }
         when {
@@ -268,7 +269,7 @@ class MainActivity : ComponentActivity() {
         val usb = getSystemService(UsbManager::class.java)
         val accessory = usb.accessoryList?.firstOrNull()
         when {
-            accessory == null -> notice = "没有检测到车机。请用数据线连接，并在车机上打开${when (AppSettings.output(this)) {
+            accessory == null -> notice = "没有检测到车机。请插好数据线，并在车机上打开${when (AppSettings.output(this)) {
                 Output.ANDROID_AUTO -> " Android Auto "
                 Output.CARBITLINK -> "亿连或手机互联"
                 else -> "手机互联"
@@ -282,7 +283,7 @@ class MainActivity : ComponentActivity() {
     private val usbPermission = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) startCable()
-            else notice = "没有获得 USB 权限，请重试并点“确定”"
+            else notice = "未获得 USB 权限，请重试并点“确定”"
         }
     }
 
@@ -295,7 +296,7 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY) ?: return
         if (!AppSettings.autoConnect(this)) {
-            notice = "已识别车机，点“开始连接”"
+            notice = "已识别车机，请点“开始连接”"
             return
         }
         startCableSession(accessory)

@@ -83,32 +83,6 @@ fun Modifier.recordFor(backdrop: Backdrop) = drawWithContent {
     }
 }
 
-private class Light(val x: Float, val y: Float, val radius: Float, val color: Color)
-
-private val LightSpots = listOf(
-    Light(0.05f, 0.06f, 0.52f, Color(0xFF7DB2FF)), Light(0.98f, 0.24f, 0.48f, Color(0xFFABA6FF)),
-    Light(0.66f, 1.00f, 0.52f, Color(0xFF8FDDF0)), Light(0.06f, 0.92f, 0.42f, Color(0xFFF3CBE4)),
-)
-private val DarkSpots = listOf(
-    Light(0.05f, 0.04f, 0.52f, Color(0xB02458C8)), Light(1.00f, 0.30f, 0.46f, Color(0x99432FA8)),
-    Light(0.70f, 1.00f, 0.50f, Color(0x99106C94)), Light(0.04f, 0.90f, 0.40f, Color(0x80622C78)),
-)
-
-/** 整个应用的底：深蓝调渐变加几团柔光。卡片半透明叠在上面，不需要实时模糊。 */
-fun Modifier.frost() = composed {
-    val dark = isSystemInDarkTheme()
-    drawWithCache {
-        val base = if (dark) Brush.linearGradient(listOf(Color(0xFF0A1838), Color(0xFF040A18)), Offset.Zero, Offset(size.width * 0.3f, size.height))
-        else Brush.linearGradient(listOf(Color(0xFFB7CFFB), Color(0xFFE2EAFC)), Offset.Zero, Offset(size.width * 0.3f, size.height))
-        val glows = (if (dark) DarkSpots else LightSpots).map { l ->
-            fun a(f: Float) = l.color.copy(alpha = l.color.alpha * f)
-            Brush.radialGradient(0f to a(1f), 0.35f to a(0.72f), 0.7f to a(0.26f), 1f to a(0f),
-                center = Offset(size.width * l.x, size.height * l.y), radius = maxOf(size.maxDimension * l.radius, 1f))
-        }
-        onDrawBehind { drawRect(base); glows.forEach { drawRect(it) } }
-    }
-}
-
 /** 静态玻璃片：半透明底色，边缘内侧聚光，左上进光、右下出光处各有一道高光。 */
 private class Pane(scope: CacheDrawScope, private val radius: Float, tint: Color, dark: Boolean) {
     private val size = scope.size

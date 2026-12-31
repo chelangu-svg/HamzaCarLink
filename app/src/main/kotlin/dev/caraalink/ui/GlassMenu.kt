@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
 class MenuItem(val label: String, @DrawableRes val icon: Int)
 
 /**
- * 应用的外框：柔光底、可以左右滑动的主页面和浮在上面的菜单。
+ * 应用的外框：可以左右滑动的主页面和浮在上面的菜单。
  * [sub] 不为 null 时在上面推入一个子页面，菜单收起。
  */
 @Composable
@@ -72,7 +73,7 @@ fun <T : Any> GlassScaffold(items: List<MenuItem>, pager: PagerState, sub: T?, s
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         MovesUnderGlass(pager) { pager.currentPageOffsetFraction }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().recordFor(backdrop).frost()) {
+            Box(Modifier.fillMaxSize().recordFor(backdrop).background(MaterialTheme.colorScheme.background)) {
                 AnimatedContent(sub, Modifier.fillMaxSize(), label = "sub", transitionSpec = {
                     // 进子页面从右边推入，返回时原路退回。
                     if (targetState != null) (slideInHorizontally(Push) { it } + fadeIn()) togetherWith (slideOutHorizontally(Push) { -it / 4 } + fadeOut())
@@ -143,6 +144,7 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
 /** 选中项的玻璃滴。走到两项中间时拉长，停下后复原；按住时略微鼓起。 */
 @Composable
 private fun Drop(width: Dp, step: Float, at: () -> Float, held: Boolean) {
+    val colors = MaterialTheme.colorScheme
     val swell by animateFloatAsState(if (held) 1.06f else 1f, spring(0.6f, 500f), label = "swell")
     Box(
         Modifier.offset { IntOffset((at() * step).roundToInt(), 0) }.width(width).fillMaxHeight()
@@ -151,7 +153,7 @@ private fun Drop(width: Dp, step: Float, at: () -> Float, held: Boolean) {
                 scaleX = swell + stretch
                 scaleY = swell - stretch * 0.5f
             }
-            .glass(40.dp, Tile.Blue.copy(alpha = 0.22f)),
+            .glass(40.dp, colors.primary.copy(alpha = 0.16f)),
     )
 }
 

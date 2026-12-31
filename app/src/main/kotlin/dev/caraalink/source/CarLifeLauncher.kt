@@ -1,5 +1,6 @@
 package dev.caraalink.source
 
+import dev.caraalink.ui.afterText
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -28,9 +29,9 @@ class Route(val activity: String? = null, val action: String? = null, val uri: S
  */
 enum class CarLifeApp(val source: SourceId, val label: String, val pkg: String, val routes: List<Route>, val guide: String? = null, val brand: String? = null,
     /** 打开后一直没响应时，让用户检查什么。 */
-    val check: String = "确认它在手机上能正常使用。") {
-    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity")), brand = "小米、红米", check = "确认 CarWith 开关已打开，“CarLife 连接”插件已安装并授权。"),
-    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity")), brand = "OPPO、一加、真我", check = "确认 Car+ 已启用并完成首次授权。"),
+    val check: String = "请确认它在手机上能正常使用。") {
+    XIAOMI(SourceId.CARWITH, "CarWith", "com.miui.carlink", listOf(Route("com.miui.carlink.castfwk.usb.CarlifeAdbActivity")), brand = "小米、红米", check = "请确认 CarWith 已打开，“CarLife 连接”插件已安装并授权。"),
+    OPPO(SourceId.OPPO_CAR, "Car+", "com.oplus.ocar", listOf(Route("com.oplus.ocar.CarlifeActivity")), brand = "OPPO、一加、真我", check = "请确认 Car+ 已打开并完成授权。"),
     VIVO(SourceId.VIVO_JOVI, "Jovi InCar", "com.vivo.carlauncher", listOf(
         Route(action = "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
         Route("com.vivo.connectguide.activity.connect.CarLifeWlanConnectActivity", "vivo.carlauncher.intent.action.CARLIFE_WLAN"),
@@ -59,17 +60,17 @@ object CarLifeLauncher {
     enum class Availability { READY, MISSING, DISABLED, NO_ENTRY;
         fun note(app: CarLifeApp) = when (this) {
             READY -> when {
-                app == CarLifeApp.BAIDU -> "实验功能，使用手机上安装的百度 CarLife+"
-                app.guided -> "实验功能，每次要在手机上点一下“开始连接”"
-                else -> "手机自带，投屏时手机可以照常用"
+                app == CarLifeApp.BAIDU -> "实验功能，使用已安装的百度 CarLife+"
+                app.guided -> "实验功能，每次需在手机上点“开始连接”"
+                else -> "手机自带，连接时手机可正常使用"
             }
             MISSING -> when {
-                PhoneBrand.current().source == app.source -> "这台手机上没有找到 ${app.label}，请先更新或启用它"
-                app.brand != null -> "${app.brand}手机自带，这台手机没有"
-                else -> "这台手机没有安装 ${app.label}"
+                PhoneBrand.current().source == app.source -> "没有找到 ${app.label}，请先更新或启用"
+                app.brand != null -> "仅${app.brand}手机可用"
+                else -> "未安装 ${app.label}"
             }
-            DISABLED -> "${app.label} 已被停用，请在系统设置里启用"
-            NO_ENTRY -> "当前 ${app.label} 版本没有可用的本机接入口"
+            DISABLED -> "${app.label} 已停用，请在系统设置中启用"
+            NO_ENTRY -> "当前版本的 ${app.label} 不支持接入"
         }
     }
 
@@ -157,8 +158,8 @@ object CarLifeLauncher {
         val pi = PendingIntent.getActivity(context, 10, intent(context, app) ?: return, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bridge)
-            .setContentTitle("点按启动 ${app.label}")
-            .setContentText(if (app.guided) "打开后点“开始连接”" else "车机已连接，等待手机车联启动")
+            .setContentTitle("打开${app.label.afterText()}")
+            .setContentText(if (app.guided) "打开后点“开始连接”" else "车机已连接，点按以继续")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .setAutoCancel(true)
