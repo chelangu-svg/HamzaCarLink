@@ -103,7 +103,7 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
 
     BoxWithConstraints(
         modifier.navigationBarsPadding().padding(bottom = 14.dp).width(300.dp).height(66.dp)
-            .shadow(14.dp, CircleShape, clip = false, ambientColor = Shade, spotColor = Shade)
+            .shadow(10.dp, CircleShape, clip = false, ambientColor = Shade, spotColor = Shade)
             .liquidGlass(LocalBackdrop.current).padding(5.dp),
     ) {
         val each = maxWidth / items.size
@@ -123,7 +123,7 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
         ) {
             items.forEachIndexed { i, item ->
                 // 玻璃滴经过时图标和文字跟着变色。
-                val color = lerp(colors.onSurface.copy(alpha = 0.78f), colors.primary, (1f - abs(at() - i)).coerceIn(0f, 1f))
+                val color = lerp(colors.onSurface.copy(alpha = 0.95f), colors.primary, (1f - abs(at() - i)).coerceIn(0f, 1f))
                 Column(
                     Modifier.width(each).fillMaxHeight().selectable(
                         selected = i == pager.targetPage, role = Role.Tab, indication = null,
@@ -153,7 +153,7 @@ private fun Drop(width: Dp, step: Float, at: () -> Float, held: Boolean) {
                 scaleX = swell + stretch
                 scaleY = swell - stretch * 0.5f
             }
-            .glass(40.dp, colors.primary.copy(alpha = 0.16f)),
+            .glass(40.dp, colors.primary.copy(alpha = 0.13f)),
     )
 }
 

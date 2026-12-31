@@ -84,17 +84,17 @@ fun Modifier.recordFor(backdrop: Backdrop) = drawWithContent {
 }
 
 /** 静态玻璃片：半透明底色，边缘内侧聚光，左上进光、右下出光处各有一道高光。 */
-private class Pane(scope: CacheDrawScope, private val radius: Float, tint: Color, dark: Boolean) {
+private class Pane(scope: CacheDrawScope, private val radius: Float, tint: Color, dark: Boolean, clear: Boolean = false) {
     private val size = scope.size
-    private val rim = with(scope) { 1.1.dp.toPx() }
+    private val rim = with(scope) { (if (clear) 0.9.dp else 1.1.dp).toPx() }
     val path = Path().apply { addRoundRect(RoundRect(0f, 0f, this@Pane.size.width, this@Pane.size.height, CornerRadius(radius))) }
     private val fill = Brush.verticalGradient(0f to tint.lighter(1.3f), 0.55f to tint, 1f to tint.lighter(1.12f))
     private val edge = if (dark) diagonal(0.62f, 0.10f, 0.42f) else diagonal(1f, 0.45f, 0.94f)
     private val glow = Paint().apply {
         style = PaintingStyle.Stroke
-        strokeWidth = with(scope) { 5.dp.toPx() }
-        (if (dark) diagonal(0.24f, 0.03f, 0.16f) else diagonal(0.72f, 0.18f, 0.55f)).applyTo(size, this, 1f)
-        asFrameworkPaint().maskFilter = BlurMaskFilter(with(scope) { 4.dp.toPx() }, BlurMaskFilter.Blur.NORMAL)
+        strokeWidth = with(scope) { (if (clear) 3.dp else 5.dp).toPx() }
+        (if (dark) diagonal(0.24f, 0.03f, 0.16f) else if (clear) diagonal(0.55f, 0.06f, 0.36f) else diagonal(0.72f, 0.18f, 0.55f)).applyTo(size, this, 1f)
+        asFrameworkPaint().maskFilter = BlurMaskFilter(with(scope) { (if (clear) 2.5.dp else 4.dp).toPx() }, BlurMaskFilter.Blur.NORMAL)
     }
 
     private fun diagonal(start: Float, middle: Float, end: Float) = Brush.linearGradient(
@@ -137,9 +137,9 @@ fun Modifier.liquidGlass(backdrop: Backdrop?) = composed {
     var at by remember { mutableStateOf(Offset.Zero) }
     onGloballyPositioned { at = it.positionInRoot() }.drawWithCache {
         val radius = size.minDimension / 2
-        val clear = Pane(this, radius, if (dark) Color(0x4D1B3266) else Color(0x73FFFFFF), dark)
+        val clear = Pane(this, radius, if (dark) Color(0x2E16264A) else Color(0x2EFFFFFF), dark, clear = true)
         val solid = Pane(this, radius, if (dark) Color(0xF2152547) else Color(0xEBFFFFFF), dark)
-        if (Build.VERSION.SDK_INT >= 31 && !size.isEmpty()) lens.renderEffect = lensEffect(size, density).asComposeRenderEffect()
+        if (Build.VERSION.SDK_INT >= 31 && !size.isEmpty()) lens.renderEffect = lensEffect(size, density, dark).asComposeRenderEffect()
         onDrawBehind {
             if (backdrop != null && Build.VERSION.SDK_INT >= 31 && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
                 backdrop.movements.forEach { it() }
@@ -154,15 +154,18 @@ fun Modifier.liquidGlass(backdrop: Backdrop?) = composed {
 }
 
 @RequiresApi(31)
-private fun lensEffect(size: Size, density: Float): RenderEffect {
-    val blur = RenderEffect.createBlurEffect(9f * density, 9f * density, Shader.TileMode.CLAMP)
+private fun lensEffect(size: Size, density: Float, dark: Boolean): RenderEffect {
+    // 模糊很轻，背后的内容认得出轮廓；菜单上的字靠下面的 calm 保持清楚。
+    val blur = RenderEffect.createBlurEffect(4.5f * density, 4.5f * density, Shader.TileMode.CLAMP)
     if (Build.VERSION.SDK_INT < 33) return blur
     // 个别显卡驱动可能不认这段着色器，那就只留模糊，不能因此崩溃。
     return runCatching {
         val shader = RuntimeShader(LENS).apply {
             setFloatUniform("size", size.width, size.height)
-            setFloatUniform("edge", 20f * density)
-            setFloatUniform("power", 26f * density)
+            setFloatUniform("edge", 18f * density)
+            setFloatUniform("power", 34f * density)
+            setFloatUniform("paper", if (dark) 0.05f else 0.97f)
+            setFloatUniform("calm", if (dark) 0.42f else 0.52f)
         }
         RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), blur)
     }.getOrDefault(blur)
@@ -174,6 +177,8 @@ internal const val LENS = """
     uniform float2 size;
     uniform float edge;
     uniform float power;
+    uniform float paper;
+    uniform float calm;
     float sd(float2 p) {
         float r = min(size.x, size.y) * 0.5;
         float2 q = abs(p - size * 0.5) - size * 0.5 + r;
@@ -185,10 +190,12 @@ internal const val LENS = """
         n = n / max(length(n), 0.001);
         float2 shift = n * t * t * power;
         half4 c = content.eval(p - shift);
-        c.r = content.eval(p - shift * 1.12).r;
-        c.b = content.eval(p - shift * 0.88).b;
+        c.r = content.eval(p - shift * 1.06).r;
+        c.b = content.eval(p - shift * 0.94).b;
         half grey = dot(c.rgb, half3(0.30, 0.59, 0.11));
-        c.rgb = clamp(mix(half3(grey), c.rgb, 1.4), half3(0.0), half3(1.0));
+        c.rgb = clamp(mix(half3(grey), c.rgb, 1.5), half3(0.0), half3(1.0));
+        // 和底色反差越大的内容压得越多：空白处保持通透，正好有字的地方不和菜单抢。
+        c.rgb = mix(c.rgb, half3(paper), half(calm * (1.0 - t) * smoothstep(0.05, 0.75, abs(float(grey) - paper))));
         return c;
     }
 """
