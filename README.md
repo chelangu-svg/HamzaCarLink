@@ -77,9 +77,9 @@
 ## 界面预览
 
 <div align="center">
-<img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-carplay.png" alt="无线 CarPlay" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
+<img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-connected.png" alt="连接后" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
 
-<sub>首页 · 无线 CarPlay · 设置 · 深色模式</sub>
+<sub>首页 · 连接后 · 设置 · 深色模式</sub>
 </div>
 
 ## 使用条件
