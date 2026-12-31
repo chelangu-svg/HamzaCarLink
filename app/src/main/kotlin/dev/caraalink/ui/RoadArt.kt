@@ -1,5 +1,8 @@
 package dev.caraalink.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,17 +21,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.sp
-import dev.caraalink.ui.theme.Numbers
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -38,8 +44,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.dp
-import dev.caraalink.video.ScaleMode
+import androidx.compose.ui.unit.sp
 import dev.caraalink.ui.theme.Night
+import dev.caraalink.ui.theme.Numbers
+import dev.caraalink.video.ScaleMode
 
 /**
  * 首页的插画：一条路从手机通到车机，中间四段车道线就是连接进度。
@@ -49,6 +57,14 @@ import dev.caraalink.ui.theme.Night
 fun RoadArt(step: Int, working: Boolean, problem: Boolean, dark: Boolean, modifier: Modifier = Modifier) {
     val blink = if (working && step < HomeUi.STEPS) rememberInfiniteTransition(label = "road")
         .animateFloat(0.15f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "blink") else null
+    // 刚连通的那一下，一道光从手机沿路滑到车机，再扫过车机屏幕；只放一次。
+    val shine = remember { Animatable(1f) }
+    var before by remember { mutableIntStateOf(step) }
+    LaunchedEffect(step) {
+        val arrived = step == HomeUi.STEPS && before < step
+        before = step
+        if (arrived) { shine.snapTo(0f); shine.animateTo(1f, tween(1500, easing = LinearEasing)) } else shine.snapTo(1f)
+    }
     Canvas(modifier) {
         val w = size.width; val h = size.height
         val road = Path().apply {
@@ -75,8 +91,19 @@ fun RoadArt(step: Int, working: Boolean, problem: Boolean, dark: Boolean, modifi
             if (lit) drawPath(dash, Night.Lamp.copy(alpha = 0.18f), style = Stroke(15.dp.toPx(), cap = StrokeCap.Round))
             drawPath(dash, color, style = Stroke(5.dp.toPx()))
         }
+        val s = shine.value
+        if (s < 1f) {
+            // 前六成时间在路上走，中间亮、两头渐隐。
+            val middle = lane.length * (0.12f + 0.54f * FastOutSlowInEasing.transform((s / 0.6f).coerceAtMost(1f)))
+            val half = lane.length * 0.13f
+            val fade = 1f - ((s - 0.5f) / 0.12f).coerceIn(0f, 1f)
+            val piece = Path().also { lane.getSegment(middle - half, middle + half, it, true) }
+            fun light(color: Color, strength: Float) = Brush.radialGradient(0f to color.copy(alpha = strength * fade), 0.5f to color.copy(alpha = strength * 0.42f * fade), 1f to color.copy(alpha = 0f), center = lane.getPosition(middle), radius = half)
+            drawPath(piece, light(Color.White, 0.5f), style = Stroke(57.dp.toPx()))
+            drawPath(piece, light(Night.Lamp, 0.9f), style = Stroke(9.dp.toPx()))
+        }
         phone(Offset(w * 0.065f, h * 0.10f), Size(66.dp.toPx(), 124.dp.toPx()))
-        headUnit(Offset(w * 0.935f - 134.dp.toPx(), h * 0.10f), Size(134.dp.toPx(), 82.dp.toPx()), step == HomeUi.STEPS)
+        headUnit(Offset(w * 0.935f - 134.dp.toPx(), h * 0.10f), Size(134.dp.toPx(), 82.dp.toPx()), step == HomeUi.STEPS, if (step == HomeUi.STEPS) ((s - 0.48f) / 0.52f).coerceIn(0f, 1f) else 1f)
     }
 }
 
@@ -89,7 +116,7 @@ private fun DrawScope.phone(at: Offset, s: Size) {
     drawRoundRect(Color(0xFF111B33), Offset(at.x + s.width / 2 - 9.dp.toPx(), at.y + 8.dp.toPx()), Size(18.dp.toPx(), 4.dp.toPx()), CornerRadius(2.dp.toPx()))
 }
 
-private fun DrawScope.headUnit(at: Offset, s: Size, on: Boolean) {
+private fun DrawScope.headUnit(at: Offset, s: Size, on: Boolean, sweep: Float) {
     // 屏幕下面一排按键，中间是旋钮。
     val bar = 20.dp.toPx()
     drawRoundRect(Color(0xFFD9D5C7), at, Size(s.width, s.height + bar), CornerRadius(11.dp.toPx()))
@@ -98,6 +125,11 @@ private fun DrawScope.headUnit(at: Offset, s: Size, on: Boolean) {
     if (on) map(screen, 7.dp.toPx()) else {
         drawRoundRect(Color(0xFF1A2440), screen.topLeft, screen.size, CornerRadius(7.dp.toPx()))
         drawLine(Color(0xFF2B3A63), Offset(screen.left + screen.width * 0.58f, screen.bottom), Offset(screen.left + screen.width * 0.86f, screen.top), 9.dp.toPx())
+    }
+    if (sweep > 0f && sweep < 1f) clipPath(Path().apply { addRoundRect(RoundRect(screen, CornerRadius(7.dp.toPx()))) }) {
+        val x = screen.left + screen.width * (sweep * 1.7f - 0.35f)
+        val half = screen.width * 0.24f
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent), Offset(x - half, screen.top), Offset(x + half, screen.top + half * 0.6f)), screen.topLeft, screen.size)
     }
     val y = at.y + s.height + bar / 2
     drawCircle(Night.Road, 6.5.dp.toPx(), Offset(at.x + s.width / 2, y))

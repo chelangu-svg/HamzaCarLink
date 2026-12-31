@@ -1,6 +1,5 @@
 package dev.caraalink.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,7 +44,7 @@ internal fun CarPlaySections(wired: Boolean, onModel: () -> Unit) {
         var retry by remember { mutableIntStateOf(0) }
         key(revision, retry) {
             SwitchRow("自动连接", "上车后自动连接，无需打开应用", CarPlayControl.autoConnect) { on ->
-                CarPlayControl.setAutoConnect(c, on)?.let { Toast.makeText(c, it, Toast.LENGTH_LONG).show(); retry++ }
+                CarPlayControl.setAutoConnect(c, on)?.let { Tips.show(it); retry++ }
             }
         }
         RowDivider()
@@ -59,7 +58,7 @@ internal fun CarPlaySections(wired: Boolean, onModel: () -> Unit) {
 @Composable
 private fun CarRow() {
     val c = LocalContext.current
-    val select = rememberCarSelection()
+    val select = rememberCarSelection(Tips::show)
     val revision = CarPlayControl.revision
     val cars = remember(revision) { CarPlayControl.cars(c) }
     val target = CarPlayControl.targetCar
@@ -67,7 +66,7 @@ private fun CarRow() {
         listOf(Choice(ANY, "不指定", "使用最先连上的车机")) + cars.map { Choice(it.address.uppercase(), it.name, if (it.paired) "以前连过" else null) },
         target?.uppercase() ?: ANY) { address ->
         when {
-            CarPlayControl.busy -> Toast.makeText(c, "断开后可以更换", Toast.LENGTH_SHORT).show()
+            CarPlayControl.busy -> Tips.show("断开后可以更换")
             address == ANY -> select(null, null)
             else -> cars.firstOrNull { it.address.equals(address, true) }?.let { select(it.address, it.name) }
         }
@@ -80,10 +79,10 @@ private fun ResetAllRow() {
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf(false) }
     ValueRow("清除配对记录", "清除", "反复无法连接时使用") {
-        if (CarPlayControl.busy) Toast.makeText(c, "请先断开连接", Toast.LENGTH_SHORT).show() else ask = true
+        if (CarPlayControl.busy) Tips.show("请先断开连接") else ask = true
     }
     if (ask) ConfirmReset({ ask = false }) {
-        scope.launch { Toast.makeText(c, CarPlayControl.resetAllPairings(c), Toast.LENGTH_LONG).show() }
+        scope.launch { Tips.show(CarPlayControl.resetAllPairings(c)) }
     }
 }
 
@@ -119,7 +118,7 @@ fun CarModelScreen(onBack: () -> Unit) = Page("车型", "请选择最接近的�
         GlassDialog(m.title, "选择", { picked = null }, {
             scope.launch {
                 val problem = CarPlayControl.selectModel(c, m.id)
-                if (problem == null) onBack() else Toast.makeText(c, problem, Toast.LENGTH_LONG).show()
+                if (problem == null) onBack() else Tips.show(problem)
             }
         }) {
             Text("怎么连", Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))

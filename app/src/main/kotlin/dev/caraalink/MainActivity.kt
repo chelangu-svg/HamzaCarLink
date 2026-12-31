@@ -12,7 +12,6 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -32,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.caraalink.carplay.CarPlayOutput
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
@@ -39,9 +39,6 @@ import dev.caraalink.diagnostics.CrashMarker
 import dev.caraalink.diagnostics.PerfStats
 import dev.caraalink.preview.PreviewActivity
 import dev.caraalink.service.UsbLinkForegroundService
-import dev.caraalink.carplay.CarPlayOutput
-import io.github.hypercar.carplay.CarPlayControl
-import io.github.hypercar.carplay.DiscoverabilityHost
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.Output
 import dev.caraalink.source.SourceCatalog
@@ -50,19 +47,20 @@ import dev.caraalink.ui.AboutScreen
 import dev.caraalink.ui.CalibrationScreen
 import dev.caraalink.ui.CarModelScreen
 import dev.caraalink.ui.CarPlayInfo
-import dev.caraalink.ui.HomeUi
 import dev.caraalink.ui.Choice
 import dev.caraalink.ui.GlassScaffold
 import dev.caraalink.ui.HelpScreen
 import dev.caraalink.ui.HomeActions
 import dev.caraalink.ui.HomeModel
 import dev.caraalink.ui.HomeScreen
+import dev.caraalink.ui.HomeUi
 import dev.caraalink.ui.MenuItem
 import dev.caraalink.ui.NEARBY_PERMISSION
 import dev.caraalink.ui.NearbyCarsScreen
 import dev.caraalink.ui.RootScreen
 import dev.caraalink.ui.SettingsPage
 import dev.caraalink.ui.SettingsScreen
+import dev.caraalink.ui.Tips
 import dev.caraalink.ui.carToRetry
 import dev.caraalink.ui.homeUi
 import dev.caraalink.ui.idleHint
@@ -70,6 +68,8 @@ import dev.caraalink.ui.isRepeatedAttach
 import dev.caraalink.ui.shouldAutoConnect
 import dev.caraalink.ui.startWireless
 import dev.caraalink.ui.theme.BridgeTheme
+import io.github.hypercar.carplay.CarPlayControl
+import io.github.hypercar.carplay.DiscoverabilityHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
             discoverability = DiscoverabilityHost(this)
         }
         Log.i(TAG, "onCreate: action=${intent?.action}")
-        CrashMarker.consumeLastCrash(this)?.let { Toast.makeText(this, "上次运行异常退出：$it", Toast.LENGTH_LONG).show() }
+        CrashMarker.consumeLastCrash(this)?.let { Tips.show("上次运行异常退出：$it") }
         ContextCompat.registerReceiver(this, usbPermission, IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
         startOnAttach(intent, recreated = savedInstanceState != null)
         if (savedInstanceState == null && Build.VERSION.SDK_INT >= 33) request(Manifest.permission.POST_NOTIFICATIONS)

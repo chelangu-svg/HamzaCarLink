@@ -1,6 +1,5 @@
 package dev.caraalink.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +34,7 @@ fun HelpScreen(source: SourceId, output: Output, onBack: () -> Unit) = Page("连
                 Question(it)
             }
             if (index == 0 && source == SourceId.ANDROID_AUTO) BigButton("打开 Android Auto 设置", Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
-                if (!AndroidAutoServer.openSettings(context)) Toast.makeText(context, "没有找到 Android Auto", Toast.LENGTH_SHORT).show()
+                if (!AndroidAutoServer.openSettings(context)) Tips.show("没有找到 Android Auto")
             }
         }
     }

@@ -3,7 +3,6 @@ package io.github.hypercar.carplay
 import androidx.compose.ui.platform.LocalContext
 import io.github.hypercar.R
 import android.app.Activity
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +27,7 @@ private const val DiscoveryBusy = "正在等待系统授权，请先完成或取
 
 /** 选车即申请增强发现，不再提供第二个选车/授权入口。 */
 @Composable
-fun rememberCarSelection(): (String?, String?) -> Unit {
+fun rememberCarSelection(say: (String) -> Unit): (String?, String?) -> Unit {
     val context = LocalContext.current
     var busy by rememberSaveable { mutableStateOf(false) }
     var dialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -43,7 +42,7 @@ fun rememberCarSelection(): (String?, String?) -> Unit {
     }
     fun report(message: String) {
         HyperCarRepo.log("COMPANION: $message")
-        Toast.makeText(context, displayMessage(message), Toast.LENGTH_LONG).show()
+        say(displayMessage(message))
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (launchedRequestId != requestId) return@rememberLauncherForActivityResult
@@ -76,7 +75,7 @@ fun rememberCarSelection(): (String?, String?) -> Unit {
                 busy = true
                 val attempt = ++requestId
                 if (!CarCompanionWake.isAssociated(context)) {
-                    Toast.makeText(context, R.string.phone_discovery_request_started, Toast.LENGTH_SHORT).show()
+                    say(context.getString(R.string.phone_discovery_request_started))
                 }
                 associationId = CarCompanionWake.associate(context,
                     pending = {
@@ -92,7 +91,7 @@ fun rememberCarSelection(): (String?, String?) -> Unit {
                             dialogOpen = false
                             SettingsRevision.bump()
                             // 业务层已记录唯一结果，界面只显示提示。
-                            Toast.makeText(context, displayMessage(it), Toast.LENGTH_LONG).show()
+                            say(displayMessage(it))
                         }
                     },
                 ) ?: 0

@@ -1,11 +1,18 @@
 package dev.caraalink.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,11 +50,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +88,8 @@ import dev.caraalink.ui.theme.Night
 import dev.caraalink.ui.theme.Numbers
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 一页：标题直接写在纸面上，内容可滚动，底部给菜单留位置。子页面左上角浮着一颗返回按钮。 */
 @Composable
@@ -115,7 +126,27 @@ fun Scrolling(bottom: Int, nightUntil: (() -> Int)? = null, onBack: (() -> Unit)
             }
             MovesUnderGlass(scroll) { scroll.value }
             Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { bar.toDp() } + 14.dp).topGlass(own, veil) { (scroll.value / 40.dp.value).coerceIn(0f, 1f) })
+            ToTop(scroll, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = if (bottom >= 110) 94.dp else 20.dp))
             if (onBack != null) BackButton(onBack, Modifier.statusBarsPadding().padding(start = 14.dp, top = 12.dp))
+        }
+    }
+}
+
+/** 往下翻远了再往回滑时，右下角冒出“回到顶部”；停下几秒或继续往下滑就收起，不挡最后几行。 */
+@Composable
+private fun ToTop(scroll: ScrollState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val wanted by remember(scroll) { derivedStateOf { scroll.lastScrolledBackward && scroll.value > scroll.viewportSize * 0.6f } }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(wanted, scroll.isScrollInProgress) {
+        shown = wanted
+        if (wanted && !scroll.isScrollInProgress) { delay(2500); shown = false }
+    }
+    AnimatedVisibility(shown, modifier, enter = scaleIn(spring(0.6f, 500f), 0.4f) + fadeIn(), exit = scaleOut(targetScale = 0.6f) + fadeOut()) {
+        GlassCircle("回到顶部", { scope.launch { scroll.animateScrollTo(0, tween(480)) } }) { color ->
+            Canvas(Modifier.padding(bottom = 2.dp).size(18.dp, 10.dp)) {
+                drawPath(Path().apply { moveTo(0f, size.height); lineTo(size.width / 2, 0f); lineTo(size.width, size.height) }, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
         }
     }
 }
@@ -129,19 +160,23 @@ internal fun Modifier.swellOnPress(source: InteractionSource): Modifier {
 }
 
 @Composable
-private fun BackButton(onBack: () -> Unit, modifier: Modifier) {
+private fun BackButton(onBack: () -> Unit, modifier: Modifier) = GlassCircle("返回", onBack, modifier) { color ->
+    Canvas(Modifier.padding(end = 3.dp).size(10.dp, 18.dp)) {
+        val p = Path().apply { moveTo(size.width, 0f); lineTo(0f, size.height / 2); lineTo(size.width, size.height) }
+        drawPath(p, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** 浮在页面上的玻璃圆钮。 */
+@Composable
+private fun GlassCircle(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
     val color = MaterialTheme.colorScheme.onBackground
     val press = remember { MutableInteractionSource() }
     Box(
         modifier.size(48.dp).swellOnPress(press).shadow(6.dp, CircleShape, clip = false, ambientColor = Shade, spotColor = Shade).liquidGlass(LocalBackdrop.current)
-            .clip(CircleShape).clickable(press, null, role = Role.Button, onClick = onBack).semantics { contentDescription = "返回" },
+            .clip(CircleShape).clickable(press, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.padding(end = 3.dp).size(10.dp, 18.dp)) {
-            val p = Path().apply { moveTo(size.width, 0f); lineTo(0f, size.height / 2); lineTo(size.width, size.height) }
-            drawPath(p, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
+    ) { icon(color) }
 }
 
 /** 一组设置。没有卡片，靠标题和留白分开。 */

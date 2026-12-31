@@ -2,12 +2,16 @@ package dev.caraalink.preview
 
 import android.content.Context
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -21,6 +25,9 @@ import dev.caraalink.source.ProjectionSource
 import dev.caraalink.source.SourceCanvas
 import dev.caraalink.source.SourceCatalog
 import dev.caraalink.source.SourceHost
+import dev.caraalink.ui.PreviewControls
+import dev.caraalink.ui.Tips
+import dev.caraalink.ui.theme.BridgeTheme
 import dev.caraalink.video.CarStatus
 import dev.caraalink.video.VideoLayer
 
@@ -31,6 +38,8 @@ class PreviewActivity : ComponentActivity(), SourceHost {
     private lateinit var root: FrameLayout
     private val logger by lazy { DiagnosticLogger(this, "preview") }
     private var source: ProjectionSource? = null
+    /** 每碰一次屏幕加一，退出按钮据此重新出现。 */
+    private var touches by mutableIntStateOf(0)
 
     override val context: Context get() = this
     @Volatile override var released = false
@@ -44,7 +53,7 @@ class PreviewActivity : ComponentActivity(), SourceHost {
         super.onCreate(savedInstanceState)
         if (ConnectionStateHolder.snapshot.link != CarLink.NONE) {
             // 手机车联只接受一个连接，和车机会话抢会两边都断。
-            Toast.makeText(this, "车机连接进行中，请先断开再预览", Toast.LENGTH_LONG).show()
+            Tips.show("车机连接进行中，请先断开再预览")
             released = true
             finish()
             return
@@ -56,7 +65,10 @@ class PreviewActivity : ComponentActivity(), SourceHost {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         root = FrameLayout(this)
-        setContentView(root)
+        val content = FrameLayout(this)
+        content.addView(root)
+        content.addView(ComposeView(this).apply { setContent { BridgeTheme { PreviewControls(touches, ::finish) } } })
+        setContentView(content)
         val w = CarScreenInfo.width.takeIf { it > 0 } ?: 1920
         val h = CarScreenInfo.height.takeIf { it > 0 } ?: 720
         canvas = SourceCanvas(w and 15.inv(), h and 15.inv(), AppSettings.frameRateOverride(this) ?: 30)
@@ -66,12 +78,22 @@ class PreviewActivity : ComponentActivity(), SourceHost {
             override fun handleOnBackPressed() {
                 val now = System.currentTimeMillis()
                 if (now - at < 2500 || source?.onKey(CarKey.BACK) != true) finish()
-                else { at = now; Toast.makeText(this@PreviewActivity, "再按一次退出预览", Toast.LENGTH_SHORT).show() }
+                else { at = now; Tips.show("再按一次退出预览") }
             }
         })
         val id = AppSettings.source(this)
         log("preview start source=${id.key} canvas=$canvas")
         source = SourceCatalog.create(id, this).also { it.start() }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) touches++
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun finish() {
+        if (!released) Tips.clear()
+        super.finish()
     }
 
     override fun onDestroy() {

@@ -9,6 +9,7 @@ import android.graphics.RenderNode
 import android.media.ImageReader
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeRight
@@ -428,5 +430,70 @@ class ScreensTest {
         show(0) { HomeScreen(carPlay(HomeUi("未连接", "点“开始连接”，再到车机上打开 CarPlay", 0, false), Output.CARPLAY_WIRELESS, CarPlayInfo(listOf(CarPlayControl.Need.PERMISSIONS, CarPlayControl.Need.BLUETOOTH, CarPlayControl.Need.WIFI), model = "通用车型")), HomeActions()) }
         rule.onRoot().performTouchInput { swipeUp(durationMillis = 600) }
         shot("home-scrolled")
+    }
+    @org.junit.After fun noTipLeft() = Tips.clear()
+    /** 提示停在菜单上方，新的替换旧的，几秒后自己消失。 */
+    @Test fun tipsReplaceEachOtherAndLeave() {
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        show(1) { SettingsScreen(0) {} }
+        rule.mainClock.autoAdvance = false
+        Tips.show("这台手机没有这个页面"); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(500)
+        Tips.show("日志已清空"); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("这台手机没有这个页面").assertDoesNotExist()
+        val tip = rule.onNodeWithText("日志已清空").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("不能盖住菜单", tip.bottom <= rule.onNodeWithText("关于").fetchSemanticsNode().boundsInRoot.top)
+        shot("tip", idle = false)
+        rule.mainClock.advanceTimeBy(6000)
+        rule.onNodeWithText("日志已清空").assertDoesNotExist()
+        rule.mainClock.autoAdvance = true
+        assertTrue(tipMillis("短") == 2000L && tipMillis("长".repeat(200)) == 5000L)
+    }
+    @Test fun previewExitFadesAndComesBack() {
+        var touches by androidx.compose.runtime.mutableIntStateOf(0)
+        var exits = 0
+        rule.setContent { BridgeTheme { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF7FA58A))) { PreviewControls(touches) { exits++ } } } }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("退出预览").assertIsDisplayed()
+        shot("preview-exit", idle = false)
+        rule.mainClock.advanceTimeBy(4500)
+        rule.onNodeWithContentDescription("退出预览").assertDoesNotExist()
+        touches++; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("退出预览").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals(1, exits)
+        rule.mainClock.autoAdvance = true
+    }
+    @Test fun backToTop() {
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        show(1) { SettingsScreen(0) {} }
+        repeat(4) { rule.onRoot().performTouchInput { swipeUp(durationMillis = 300) } }
+        rule.onNodeWithContentDescription("回到顶部").assertDoesNotExist()
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { swipe(center, center + Offset(0f, 260f), 300) }
+        rule.mainClock.advanceTimeBy(700)
+        shot("to-top", idle = false)
+        rule.onNodeWithContentDescription("回到顶部").assertIsDisplayed().performClick()
+        rule.mainClock.advanceTimeBy(1500)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithText("当前来源为", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("回到顶部").assertDoesNotExist()
+    }
+    /** 连通时有一道光沿路滑过，放完就恢复原样；已经连着再进来不重放。 */
+    @Test fun theRoadShinesOnceWhenConnected() {
+        var now by mutableStateOf(model(HomeUi("正在连接", "等待车机响应", 3, true)))
+        show(0) { HomeScreen(now, HomeActions()) }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(300)
+        now = model(HomeUi("已连接", "小米 CarWith 画面传输中", 4, true))
+        for (i in 0..24) { rule.mainClock.advanceTimeBy(80); shot("shine-$i", idle = false) }
+        rule.mainClock.autoAdvance = true
+        val frame = { i: Int -> File("build/screenshots/shine-$i.png").readBytes() }
+        assertTrue(!frame(8).contentEquals(frame(24)) && !frame(14).contentEquals(frame(24)))
+        assertTrue(frame(23).contentEquals(frame(24)))
     }
 }

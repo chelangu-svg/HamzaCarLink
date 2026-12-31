@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -98,6 +99,9 @@ fun <T : Any> GlassScaffold(items: List<MenuItem>, pager: PagerState, sub: T?, s
                 GlassMenu(items, pager)
             }
             OverlayHost(overlays, backdrop)
+            // 有菜单时停在菜单上方。
+            val lift by animateDpAsState(if (sub == null && overlays.shown == null) 80.dp else 8.dp, label = "lift")
+            TipHost(backdrop, Modifier.align(Alignment.BottomCenter).padding(bottom = lift))
         }
     }
 }

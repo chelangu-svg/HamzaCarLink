@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +160,7 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
             runCatching { c.startActivity(Intent.createChooser(DiagnosticLogger(c, "share").shareAllLogsIntent(), "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
         RowDivider()
-        ValueRow("清空日志", "清空") { DiagnosticLogger.clearAll(c); Toast.makeText(c, "日志已清空", Toast.LENGTH_SHORT).show() }
+        ValueRow("清空日志", "清空") { DiagnosticLogger.clearAll(c); Tips.show("日志已清空") }
     }
 }
 
@@ -176,7 +175,7 @@ private fun BackgroundSection(c: Context, app: String?) {
     val overlay = remember(tick) { Settings.canDrawOverlays(c) }
     val phone = remember { PhoneBrand.current() }
     val system = remember { phone.systemName() }
-    fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Toast.makeText(c, "这台手机没有这个页面", Toast.LENGTH_SHORT).show() } }
+    fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Tips.show("这台手机没有这个页面") } }
     val self = Uri.parse("package:${c.packageName}")
     Section("后台运行") {
         ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，息屏时画面不中断") { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
@@ -205,7 +204,7 @@ private fun AndroidAutoCertificateRow(c: Context) {
             })
         }.exceptionOrNull()
         imported = PhoneCertificate.isImported(c)
-        Toast.makeText(c, if (error == null) "证书已导入" else "导入失败：${error.message}", Toast.LENGTH_LONG).show()
+        Tips.show(if (error == null) "证书已导入" else "导入失败：${error.message}")
     }
     ValueRow("Android Auto 证书", if (imported) "已导入" else "自动生成",
         if (imported) "点按移除，恢复自动生成" else "可导入自己的证书和私钥（PEM 文件）") {
