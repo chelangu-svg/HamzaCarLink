@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import android.app.Activity
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -15,6 +16,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,16 +54,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
+import androidx.core.view.WindowCompat
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 class MenuItem(val label: String, @DrawableRes val icon: Int)
 
@@ -70,10 +77,14 @@ class MenuItem(val label: String, @DrawableRes val icon: Int)
 @Composable
 fun <T : Any> GlassScaffold(items: List<MenuItem>, pager: PagerState, sub: T?, subPage: @Composable (T) -> Unit, page: @Composable (Int) -> Unit) {
     val backdrop = rememberBackdrop()
-    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+    val overlays = remember { Overlays() }
+    StatusIcons(light = isSystemInDarkTheme() || sub == null && pager.targetPage == 0 && backdrop.nightTop)
+    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalOverlays provides overlays) {
         MovesUnderGlass(pager) { pager.currentPageOffsetFraction }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().recordFor(backdrop).background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.fillMaxSize().recordFor(backdrop).background(MaterialTheme.colorScheme.background)
+                // 面板打开时，读屏软件不应读到后面的页面。
+                .then(if (overlays.shown != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 AnimatedContent(sub, Modifier.fillMaxSize(), label = "sub", transitionSpec = {
                     // 进子页面从右边推入，返回时原路退回。
                     if (targetState != null) (slideInHorizontally(Push) { it } + fadeIn()) togetherWith (slideOutHorizontally(Push) { -it / 4 } + fadeOut())
@@ -83,10 +94,21 @@ fun <T : Any> GlassScaffold(items: List<MenuItem>, pager: PagerState, sub: T?, s
                     else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page(it) }
                 }
             }
-            AnimatedVisibility(sub == null, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            AnimatedVisibility(sub == null && overlays.shown == null, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 GlassMenu(items, pager)
             }
+            OverlayHost(overlays, backdrop)
         }
+    }
+}
+
+/** 状态栏上的时间和电量用白字还是黑字。 */
+@Composable
+private fun StatusIcons(light: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(light) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !light
     }
 }
 
@@ -99,6 +121,8 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
     val at = { (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, items.lastIndex.toFloat()) }
 
     BoxWithConstraints(
@@ -127,7 +151,7 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
                 Column(
                     Modifier.width(each).fillMaxHeight().selectable(
                         selected = i == pager.targetPage, role = Role.Tab, indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = press,
                     ) { scope.launch { pager.animateScrollToPage(i, animationSpec = Glide) } },
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -137,7 +161,7 @@ fun GlassMenu(items: List<MenuItem>, pager: PagerState, modifier: Modifier = Mod
                 }
             }
         }
-        Drop(each, step, at, held)
+        Drop(each, step, at, held || pressed)
     }
 }
 
@@ -159,4 +183,4 @@ private fun Drop(width: Dp, step: Float, at: () -> Float, held: Boolean) {
 
 private val Glide = spring<Float>(dampingRatio = 0.82f, stiffness = 380f)
 private val Push = spring<IntOffset>(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = IntOffset(1, 1))
-private val Shade = Color(0xFF0A1F4D)
+internal val Shade = Color(0xFF0A1F4D)

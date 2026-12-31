@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -92,18 +90,14 @@ private fun ResetAllRow() {
 @Composable
 internal fun ResetPairingButton(label: String, onConfirm: () -> Unit) {
     var ask by remember { mutableStateOf(false) }
-    BigButton(label, quiet = true) { ask = true }
+    BigButton(label, Modifier.padding(bottom = 10.dp), quiet = true) { ask = true }
     if (ask) ConfirmReset({ ask = false }, onConfirm)
 }
 
 @Composable
-private fun ConfirmReset(onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("清除配对记录？") },
-    text = { Text("清除后，请在车机上也删除这台手机，再重新配对。手机系统的蓝牙配对不受影响。") },
-    confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text("清除") } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-)
+private fun ConfirmReset(onDismiss: () -> Unit, onConfirm: () -> Unit) = GlassDialog("清除配对记录？", "清除", onDismiss, onConfirm) {
+    Text("清除后，请在车机上也删除这台手机，再重新配对。手机系统的蓝牙配对不受影响。", fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurface)
+}
 
 /** 选择车型：一页列完，按品牌分组。 */
 @Composable
@@ -122,26 +116,15 @@ fun CarModelScreen(onBack: () -> Unit) = Page("车型", "请选择最接近的�
         }
     }
     picked?.let { m ->
-        AlertDialog(
-            onDismissRequest = { picked = null },
-            title = { Text(m.title) },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Text("怎么连", Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(m.hint ?: "点“开始连接”后，在车机上打开 CarPlay，选择这台手机。", fontSize = 15.sp, lineHeight = 22.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    picked = null
-                    scope.launch {
-                        val problem = CarPlayControl.selectModel(c, m.id)
-                        if (problem == null) onBack() else Toast.makeText(c, problem, Toast.LENGTH_LONG).show()
-                    }
-                }) { Text("选择") }
-            },
-            dismissButton = { TextButton(onClick = { picked = null }) { Text("取消") } },
-        )
+        GlassDialog(m.title, "选择", { picked = null }, {
+            scope.launch {
+                val problem = CarPlayControl.selectModel(c, m.id)
+                if (problem == null) onBack() else Toast.makeText(c, problem, Toast.LENGTH_LONG).show()
+            }
+        }) {
+            Text("怎么连", Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+            Text(m.hint ?: "点“开始连接”后，在车机上打开 CarPlay，选择这台手机。", fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 

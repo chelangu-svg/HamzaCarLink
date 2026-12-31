@@ -1,9 +1,12 @@
 package dev.caraalink.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,12 +93,19 @@ class HomeActions(
 )
 
 @Composable
-fun HomeScreen(m: HomeModel, a: HomeActions) = Scrolling(110) {
+fun HomeScreen(m: HomeModel, a: HomeActions) {
+    var road by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    Scrolling(110, nightUntil = { road }) { HomeContent(m, a) { road = it } }
+}
+
+@Composable
+private fun HomeContent(m: HomeModel, a: HomeActions, onRoadHeight: (Int) -> Unit) {
     val sourceTitle = m.sources.firstOrNull { it.value == m.source }?.label ?: m.source.title
     var picking by remember { mutableStateOf<Pick?>(null) }
-    Road(m, a, sourceTitle) { picking = it }
+    Box(Modifier.onSizeChanged { onRoadHeight(it.height) }) { Road(m, a, sourceTitle) { picking = it } }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-        if (m.ui.active) Readings(m.resolution, m.fps) else Preparations(m, a)
+        Appear((m.resolution to m.fps).takeIf { m.ui.active && (m.resolution != null || m.fps != null) }) { (resolution, fps) -> Readings(resolution, fps) }
+        Reveal(!m.ui.active) { Preparations(m, a) }
         Section {
             ValueRow("连接帮助", "查看", onClick = a.onHelp)
         }
@@ -129,15 +142,17 @@ private fun Road(m: HomeModel, a: HomeActions, sourceTitle: String, onPick: (Pic
                 End("手机", m.source.short, !m.ui.active, TextAlign.Start, Modifier.weight(1f)) { onPick(Pick.SOURCE) }
                 End("车机", m.protocol ?: m.output.title.removeSuffix(" 车机"), !m.ui.active, TextAlign.End, Modifier.weight(1f)) { onPick(Pick.OUTPUT) }
             }
-            Text(m.ui.title, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), fontSize = 46.sp, lineHeight = 50.sp, fontFamily = Headline, color = if (m.ui.problem) Night.Warn else Color.White)
-            Text(m.ui.detail, Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Color.White.copy(alpha = 0.78f))
-            if (m.notice != null) Text(m.notice, Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Night.Warn)
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (m.carPlayInfo?.canMakeDiscoverable == true) BigButton("让车机找到手机", accent = true, onClick = a.onMakeDiscoverable)
-                if (m.carPlayInfo?.openPhoneApp == true) BigButton("打开$sourceTitle", accent = true, onClick = a.onOpenPhoneApp)
-                if (m.carPlayInfo?.resetCar != null) ResetPairingButton("重新和 ${m.carPlayInfo.resetCar} 配对", a.onResetPairing)
-                if (m.ui.active) BigButton("断开连接", enabled = m.carPlayInfo?.busy != true, quiet = true, onClick = a.onStop)
-                else BigButton(if (m.output == Output.LOCAL) "打开本机显示" else "开始连接", accent = true, onClick = a.onStart)
+            FadeText(m.ui.title, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp), TextStyle(fontSize = 46.sp, lineHeight = 50.sp, fontFamily = Headline), if (m.ui.problem) Night.Warn else Color.White)
+            FadeText(m.ui.detail, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp), TextStyle(fontSize = 15.sp, lineHeight = 22.sp), Color.White.copy(alpha = 0.78f))
+            Appear(m.notice) { FadeText(it, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), TextStyle(fontSize = 15.sp, lineHeight = 22.sp), Night.Warn) }
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
+                Reveal(m.carPlayInfo?.canMakeDiscoverable == true) { BigButton("让车机找到手机", Modifier.padding(bottom = 10.dp), accent = true, onClick = a.onMakeDiscoverable) }
+                Reveal(m.carPlayInfo?.openPhoneApp == true) { BigButton("打开$sourceTitle", Modifier.padding(bottom = 10.dp), accent = true, onClick = a.onOpenPhoneApp) }
+                Appear(m.carPlayInfo?.resetCar) { ResetPairingButton("重新和 $it 配对", a.onResetPairing) }
+                Crossfade(m.ui.active to (m.output == Output.LOCAL), animationSpec = tween(RESIZE_MS), label = "main") { (active, local) ->
+                    if (active) BigButton("断开连接", enabled = m.carPlayInfo?.busy != true, quiet = true, onClick = a.onStop)
+                    else BigButton(if (local) "打开本机显示" else "开始连接", accent = true, onClick = a.onStart)
+                }
             }
         }
     }
@@ -149,13 +164,12 @@ private fun End(who: String, name: String, canChange: Boolean, align: TextAlign,
     modifier.clip(RoundedCornerShape(10.dp)).then(if (canChange) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
 ) {
     Text(who, Modifier.fillMaxWidth(), fontSize = 13.sp, textAlign = align, color = Color.White.copy(alpha = 0.6f))
-    Text(if (canChange) "$name ▾" else name, Modifier.fillMaxWidth(), fontSize = 19.sp, lineHeight = 27.sp, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+    FadeText(if (canChange) "$name ▾" else name, Modifier.fillMaxWidth(), TextStyle(fontSize = 19.sp, lineHeight = 27.sp, textAlign = align), Color.White, resize = false, maxLines = 1)
 }
 
 /** 连上以后像仪表一样的两个读数。 */
 @Composable
 private fun Readings(resolution: String?, fps: String?) {
-    if (resolution == null && fps == null) return
     Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp), verticalAlignment = Alignment.Bottom) {
         if (resolution != null) Reading("分辨率", resolution)
         Spacer(Modifier.weight(1f))
@@ -172,20 +186,25 @@ private fun Reading(name: String, value: String) = Column {
 /** 没连上时，这种连法还要准备的东西。 */
 @Composable
 private fun Preparations(m: HomeModel, a: HomeActions) {
-    val needs = m.carPlayInfo?.needs.orEmpty()
-    if (needs.isNotEmpty()) Section("连接前需要") {
-        needs.forEachIndexed { i, need ->
-            if (i > 0) RowDivider()
-            ValueRow(need.title, if (need == CarPlayControl.Need.PERMISSIONS || need == CarPlayControl.Need.OVERLAY) "去允许" else "去打开", need.note) { a.onNeed(need) }
+    Appear(m.carPlayInfo?.needs?.takeIf { it.isNotEmpty() }) { needs ->
+        Section("连接前需要") {
+            Column(Modifier.smoothHeight()) {
+                needs.forEachIndexed { i, need ->
+                    if (i > 0) RowDivider()
+                    ValueRow(need.title, if (need == CarPlayControl.Need.PERMISSIONS || need == CarPlayControl.Need.OVERLAY) "去允许" else "去打开", need.note) { a.onNeed(need) }
+                }
+            }
         }
     }
-    if (m.carPlayInfo?.model != null) Section { ValueRow("车型", m.carPlayInfo.model, onClick = a.onModel) }
-    if (m.output == Output.AUTO || m.output == Output.ICCOA) Section {
-        ValueRow("附近的车机", "查找", if (m.output == Output.AUTO) "没有数据线时使用" else null, onClick = a.onPickCar)
+    Appear(m.carPlayInfo?.model) { Section { ValueRow("车型", it, onClick = a.onModel) } }
+    Reveal(m.output == Output.AUTO || m.output == Output.ICCOA) {
+        Section { ValueRow("附近的车机", "查找", if (m.output == Output.AUTO) "没有数据线时使用" else null, onClick = a.onPickCar) }
     }
-    if (m.output == Output.CARBITLINK) Section {
-        PickRow("连接方式", null, listOf(Choice(false, "有线", "推荐，首次连接请先用有线"), Choice(true, "无线", "实验功能，建议先用有线确认车机兼容")), m.wireless, onPick = a.onWireless)
-        if (m.wireless) ValueRow("无线车机", m.carName ?: "未选择", onClick = a.onPickCar)
+    Reveal(m.output == Output.CARBITLINK) {
+        Section {
+            PickRow("连接方式", null, listOf(Choice(false, "有线", "推荐，首次连接请先用有线"), Choice(true, "无线", "实验功能，建议先用有线确认车机兼容")), m.wireless, onPick = a.onWireless)
+            Reveal(m.wireless) { ValueRow("无线车机", m.carName ?: "未选择", onClick = a.onPickCar) }
+        }
     }
 }
 

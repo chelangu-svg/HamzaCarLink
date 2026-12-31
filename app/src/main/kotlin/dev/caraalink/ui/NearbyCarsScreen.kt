@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,18 +38,18 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.caraalink.ui.theme.Headline
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.iccoa.IccoaScanner
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.ui.theme.Headline
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.WirelessLink
 import dev.caraalink.wireless.listOrder
-import kotlinx.coroutines.delay
 import java.net.InetAddress
+import kotlinx.coroutines.delay
 
 internal val NEARBY_PERMISSION =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
@@ -116,8 +118,9 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
     }
 
     Page("附近的车机", if (easyConn) "请让车机停在手机互联页面" else "请让车机停在 CarLink 连接页面", onBack, 24) {
-        when {
-            !granted -> Notice("需要“附近的设备”权限", "用于查找附近的车机。", "去允许") {
+        val stage = if (!granted) 0 else if (!wifiOn) 1 else 2
+        Crossfade(stage, Modifier.smoothHeight(), label = "stage") { at -> Column { when (at) {
+            0 -> Notice("需要“附近的设备”权限", "用于查找附近的车机。", "去允许") {
                 // 用户选过“不再询问”后系统不再弹窗，只能去应用设置里开。
                 if (asks > 0 && missing().any { activity?.shouldShowRequestPermissionRationale(it) == false }) {
                     context.startActivity(
@@ -128,13 +131,13 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
                     ask.launch(missing().toTypedArray())
                 }
             }
-            !wifiOn -> Notice("请打开 Wi-Fi", "只需打开开关，不必加入网络。", "去打开") {
+            1 -> Notice("请打开 Wi-Fi", "只需打开开关，不必加入网络。", "去打开") {
                 context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
             }
             else -> {
-                if (!bluetoothOn) Notice("请打开蓝牙", "查找 CarLink 车机需要蓝牙。", "去打开") {
+                Reveal(!bluetoothOn) { Notice("请打开蓝牙", "查找 CarLink 车机需要蓝牙。", "去打开") {
                     context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                }
+                } }
                 Row(Modifier.padding(start = 24.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("正在查找…", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,14 +160,13 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
                         }
                     })
             }
-        }
+        } } }
     }
 }
 
 @Composable
 fun NearbyCarList(cars: List<NearbyCar>, remembered: String?, connecting: String?, pairing: String?, onPick: (NearbyCar) -> Unit, onCode: (NearbyCar, String) -> Unit) {
-    if (cars.isEmpty()) return
-    Section {
+    Reveal(cars.isNotEmpty()) { Section { Column(Modifier.smoothHeight()) {
         cars.forEachIndexed { i, car ->
             if (i > 0) RowDivider()
             val device = car.device
@@ -176,9 +178,9 @@ fun NearbyCarList(cars: List<NearbyCar>, remembered: String?, connecting: String
                 else -> "其他设备"
             }
             ValueRow(device.name, "连接", note) { onPick(car) }
-            if (car.carLink && pairing == device.address && connecting == null) PairingCode { onCode(car, it) }
+            key(device.address) { Reveal(car.carLink && pairing == device.address && connecting == null) { PairingCode { onCode(car, it) } } }
         }
-    }
+    } } }
 }
 
 @Composable

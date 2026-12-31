@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.assertIsSelected
 import dev.caraalink.R
@@ -323,7 +325,7 @@ class ScreensTest {
         now.value = SourceId.CARWITH
         rule.onNodeWithText("小米 ▾").performClick()
         rule.onNodeWithText("小米 CarWith").assertExists()
-        shot("sheet-source", org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)
+        shot("sheet-source")
     }
     @Test fun theEndsOfTheRoadOpenTheChoices() {
         var output: Output? = null
@@ -331,7 +333,7 @@ class ScreensTest {
         rule.onNodeWithText("CarBitLink ▾").performClick()
         rule.onNodeWithText("无线 CarPlay").assertExists()
         rule.waitForIdle()
-        shot("sheet", org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)
+        shot("sheet")
         rule.onNodeWithText("Android Auto 车机").performClick()
         assertEquals(Output.ANDROID_AUTO, output)
         rule.onNodeWithText("无线 CarPlay").assertDoesNotExist()
@@ -351,4 +353,80 @@ class ScreensTest {
         assertTrue("途中应该有中间位置", !frame(2).contentEquals(frame(0)) && !frame(2).contentEquals(frame(12)))
     }
     @Test fun about() { show(2) { AboutScreen() }; shot("about") }
+    /** 一行字变两行、按钮换掉时，下面的内容要平滑移动，不能一下跳过去。 */
+    @Test fun theBlueAreaGrowsSmoothly() {
+        val short = model(HomeUi("未连接", "点“开始连接”", 0, false), Output.CARPLAY_WIRED)
+        var now by mutableStateOf(short)
+        show(0) { HomeScreen(now, HomeActions()) }
+        rule.waitForIdle()
+        val top = { rule.onNodeWithText("连接帮助").fetchSemanticsNode().positionInRoot.y }
+        val before = top()
+        rule.mainClock.autoAdvance = false
+        now = short.copy(ui = HomeUi("连接失败", "车机没有响应。请检查数据线是否插好，车机是否停在手机互联页面，然后再试一次；仍然不行时换一根数据线", 0, false, true), notice = "请先断开再试")
+        val seen = (0..16).map { i -> rule.mainClock.advanceTimeBy(48); shot("grow-$i", idle = false); top() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        val after = top()
+        assertTrue("应该变高：$before → $after", after > before + 40)
+        assertTrue("途中应有多个中间位置：$seen", seen.distinct().count { it > before + 1 && it < after - 1 } >= 4)
+        assertTrue("不能倒退：$seen", seen.zipWithNext().all { (a, b) -> b >= a - 1 })
+        rule.onNodeWithText("未连接").assertDoesNotExist()
+    }
+    @Test fun rapidChangesEndOnTheLatestText() {
+        var text by mutableStateOf("正在识别车机")
+        show(2) { FadeText(text, style = androidx.compose.ui.text.TextStyle.Default, color = androidx.compose.ui.graphics.Color.Black) }
+        rule.mainClock.autoAdvance = false
+        for (t in listOf("正在握手", "正在协商", "已连接")) { text = t; rule.mainClock.advanceTimeBy(60) }
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("已连接").assertIsDisplayed()
+    }
+    @Test fun runningNumbersDoNotFlicker() {
+        assertTrue(sameWords("12%", "13%") && sameWords("5 秒后重试", "14 秒后重试") && !sameWords("检查", "检查中…"))
+    }
+    /** 面板打开时点外面或按返回键都能关掉，读屏软件读不到后面的页面。 */
+    @Test fun theGlassSheetClosesFromOutsideAndByBack() {
+        show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions()) }
+        for (close in listOf<() -> Unit>({ rule.onRoot().performTouchInput { down(Offset(width / 2f, 60f)); up() } }, { rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() } })) {
+            rule.onNodeWithText("小米 ▾").performClick()
+            rule.onNodeWithText("车联来源").assertIsDisplayed()
+            rule.onNodeWithText("连接帮助").assertDoesNotExist()
+            rule.onNodeWithText("关于").assertDoesNotExist()
+            close()
+            rule.onNodeWithText("车联来源").assertDoesNotExist()
+            rule.onNodeWithText("关于").assertIsDisplayed()
+        }
+    }
+    @Test @Config(qualifiers = "+night") fun sheetDark() {
+        show(0) { HomeScreen(model(homeUi(dev.caraalink.connection.ConnectionSnapshot())), HomeActions()) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("CarBitLink ▾").performClick()
+        for (i in 0..12) { rule.mainClock.advanceTimeBy(48); shot("rise-$i", idle = false) }
+        rule.mainClock.autoAdvance = true
+        shot("sheet-dark")
+    }
+    @Test fun confirmingInTheGlassDialog() {
+        var confirmed = 0
+        var open by mutableStateOf(true)
+        show(1) { SettingsScreen(0) {}; if (open) GlassDialog("清除配对记录？", "清除", { open = false }, { confirmed++ }) { Text("清除后，请在车机上也删除这台手机，再重新配对。手机系统的蓝牙配对不受影响。") } }
+        rule.waitForIdle()
+        shot("dialog")
+        rule.onNodeWithText("清除").performClick()
+        assertEquals(1, confirmed)
+        rule.onNodeWithText("取消").assertDoesNotExist()
+    }
+    /** 往下滑以后返回按钮仍浮在左上角，顶上出现玻璃条。 */
+    @Test fun backStaysWhileScrolling() {
+        var back = 0
+        show { HelpScreen(SourceId.CARWITH, Output.CARBITLINK) { back++ } }
+        rule.onRoot().performTouchInput { swipeUp(durationMillis = 600) }
+        shot("help-scrolled")
+        rule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        assertEquals(1, back)
+    }
+    @Test fun homeScrolled() {
+        show(0) { HomeScreen(carPlay(HomeUi("未连接", "点“开始连接”，再到车机上打开 CarPlay", 0, false), Output.CARPLAY_WIRELESS, CarPlayInfo(listOf(CarPlayControl.Need.PERMISSIONS, CarPlayControl.Need.BLUETOOTH, CarPlayControl.Need.WIFI), model = "通用车型")), HomeActions()) }
+        rule.onRoot().performTouchInput { swipeUp(durationMillis = 600) }
+        shot("home-scrolled")
+    }
 }

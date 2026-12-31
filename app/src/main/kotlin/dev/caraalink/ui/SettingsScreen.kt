@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -287,15 +286,15 @@ fun RootScreen(onBack: () -> Unit) = Page("Root", "所有命令均在下方列�
             }
         }
     }
-    if (enabled) RootTweak.all(c.packageName, app, PhoneBrand.current() == PhoneBrand.XIAOMI).forEach { t ->
+    Reveal(enabled) { RootTweak.all(c.packageName, app, PhoneBrand.current() == PhoneBrand.XIAOMI).forEach { t ->
         Section(t.title) {
             Body(t.why)
             ValueRow("启用", if (busy) "执行中" else "执行", t.apply) { run(t.title, t.apply) }
             RowDivider()
             ValueRow("恢复", if (busy) "执行中" else "执行", t.revert) { run("恢复" + t.title, t.revert) }
         }
-    }
-    output?.let {
-        Section("结果") { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface) }
+    } }
+    Appear(output) {
+        Section("结果") { Text(it, Modifier.smoothHeight().padding(horizontal = 24.dp, vertical = 10.dp), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface) }
     }
 }

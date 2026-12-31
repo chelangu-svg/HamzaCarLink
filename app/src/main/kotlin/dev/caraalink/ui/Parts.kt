@@ -9,20 +9,25 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -37,6 +42,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,57 +53,94 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import dev.caraalink.ui.theme.Headline
+import dev.caraalink.ui.theme.Night
 import dev.caraalink.ui.theme.Numbers
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** 一页：标题直接写在纸面上，内容可滚动，底部给菜单留位置。 */
+/** 一页：标题直接写在纸面上，内容可滚动，底部给菜单留位置。子页面左上角浮着一颗返回按钮。 */
 @Composable
-fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, bottom: Int = 110, content: @Composable ColumnScope.() -> Unit) = Scrolling(bottom) {
+fun Page(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, bottom: Int = 110, content: @Composable ColumnScope.() -> Unit) = Scrolling(bottom, onBack = onBack) {
     Column(Modifier.statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()) {
-        Row(Modifier.padding(start = if (onBack == null) 24.dp else 10.dp, end = 24.dp, top = if (onBack == null) 26.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) BackArrow(onBack)
+        Row(Modifier.heightIn(min = if (onBack == null) 0.dp else 60.dp).padding(start = if (onBack == null) 24.dp else 74.dp, end = 24.dp, top = if (onBack == null) 26.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = if (onBack == null) 44.sp else 32.sp, fontFamily = Headline, color = MaterialTheme.colorScheme.onBackground)
         }
-        if (subtitle != null) Text(subtitle, Modifier.padding(start = if (onBack == null) 24.dp else 58.dp, end = 24.dp, top = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (subtitle != null) FadeText(subtitle, Modifier.fillMaxWidth().padding(start = if (onBack == null) 24.dp else 74.dp, end = 24.dp, top = 6.dp), TextStyle(fontSize = 14.sp, lineHeight = 20.sp), MaterialTheme.colorScheme.onSurfaceVariant)
         content()
     }
 }
 
-/** 可滚动的整页，浮在上面的玻璃菜单会跟着重画。 */
+/**
+ * 可滚动的整页，浮在上面的玻璃会跟着重画。内容滑到状态栏后面时，顶上出现一条玻璃。
+ * [nightUntil] 是顶部深蓝区域的高度，只有首页有。
+ */
 @Composable
-fun Scrolling(bottom: Int, content: @Composable ColumnScope.() -> Unit) {
+fun Scrolling(bottom: Int, nightUntil: (() -> Int)? = null, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     MovesUnderGlass(scroll) { scroll.value }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
-        content()
-        Spacer(Modifier.navigationBarsPadding().padding(bottom = bottom.dp))
+    val own = rememberBackdrop()
+    val root = LocalBackdrop.current
+    val bar = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val night by remember(bar) { derivedStateOf { nightUntil != null && scroll.value < nightUntil() - bar } }
+    if (nightUntil != null && root != null) SideEffect { root.nightTop = night }
+    val paper = MaterialTheme.colorScheme.background
+    val veil by animateColorAsState((if (night) Night.Sky else paper).copy(alpha = 0.45f), label = "veil")
+    CompositionLocalProvider(LocalBackdrop provides own) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().recordFor(own).background(paper).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+                content()
+                Spacer(Modifier.navigationBarsPadding().padding(bottom = bottom.dp))
+            }
+            MovesUnderGlass(scroll) { scroll.value }
+            Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { bar.toDp() } + 14.dp).topGlass(own, veil) { (scroll.value / 40.dp.value).coerceIn(0f, 1f) })
+            if (onBack != null) BackButton(onBack, Modifier.statusBarsPadding().padding(start = 14.dp, top = 12.dp))
+        }
     }
 }
 
+/** 按住时玻璃微微鼓起，松手弹回。 */
 @Composable
-private fun BackArrow(onBack: () -> Unit) {
+internal fun Modifier.swellOnPress(source: InteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val swell by animateFloatAsState(if (pressed) 1.12f else 1f, spring(0.5f, 600f), label = "press")
+    return graphicsLayer { scaleX = swell; scaleY = swell }
+}
+
+@Composable
+private fun BackButton(onBack: () -> Unit, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.onBackground
-    Canvas(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "返回" }.padding(14.dp)) {
-        val p = Path().apply { moveTo(size.width * 0.45f, 0f); lineTo(0f, size.height / 2); lineTo(size.width * 0.45f, size.height); moveTo(0f, size.height / 2); lineTo(size.width, size.height / 2) }
-        drawPath(p, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier.size(48.dp).swellOnPress(press).shadow(6.dp, CircleShape, clip = false, ambientColor = Shade, spotColor = Shade).liquidGlass(LocalBackdrop.current)
+            .clip(CircleShape).clickable(press, null, role = Role.Button, onClick = onBack).semantics { contentDescription = "返回" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.padding(end = 3.dp).size(10.dp, 18.dp)) {
+            val p = Path().apply { moveTo(size.width, 0f); lineTo(0f, size.height / 2); lineTo(size.width, size.height) }
+            drawPath(p, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
     }
 }
 
@@ -118,7 +163,7 @@ fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = 24.dp), color
 @Composable
 private fun Label(title: String, note: String?, modifier: Modifier = Modifier) = Column(modifier) {
     Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-    if (note != null) Text(note, Modifier.padding(top = 2.dp), fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Appear(note) { FadeText(it, Modifier.fillMaxWidth().padding(top = 2.dp), TextStyle(fontSize = 13.sp, lineHeight = 18.sp), MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 @Composable
@@ -133,7 +178,7 @@ fun RowScaffold(title: String, note: String?, modifier: Modifier = Modifier, tra
 @Composable
 fun ValueRow(title: String, value: String, note: String? = null, onClick: (() -> Unit)? = null) =
     RowScaffold(title, note, if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier) {
-        Text(value, Modifier.widthIn(max = 180.dp), fontSize = 15.sp, textAlign = TextAlign.End,
+        FadeText(value, Modifier.widthIn(max = 180.dp), TextStyle(fontSize = 15.sp, textAlign = TextAlign.End), resize = false,
             color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
@@ -148,9 +193,10 @@ fun SwitchRow(title: String, note: String? = null, initial: Boolean, onChange: (
 private fun Toggle(on: Boolean) {
     val colors = MaterialTheme.colorScheme
     val x by animateDpAsState(if (on) 24.dp else 0.dp, label = "x")
+    val knob by animateColorAsState(if (on) colors.tertiary else colors.outline, label = "knob")
     val track by animateColorAsState(if (on) colors.secondary else colors.surfaceContainerHighest, label = "track")
     Box(Modifier.size(52.dp, 28.dp).background(track, RoundedCornerShape(8.dp)).padding(4.dp)) {
-        Box(Modifier.offset(x = x).size(20.dp).background(if (on) colors.tertiary else colors.outline, RoundedCornerShape(5.dp)))
+        Box(Modifier.offset(x = x).size(20.dp).background(knob, RoundedCornerShape(5.dp)))
     }
 }
 
@@ -175,7 +221,16 @@ fun <T> PickRow(title: String, note: String? = null, choices: List<Choice<T>>, i
                 repeat(choices.size) { i ->
                     drawRoundRect(colors.outlineVariant, Offset(i * (width + gap) + line / 2, line / 2), Size(width - line, size.height - line), round, Stroke(line))
                 }
-                if (at >= 0) drawRoundRect(colors.primary, Offset(place * (width + gap), 0f), Size(width, size.height), round)
+                if (at >= 0) {
+                    // 停着时是实心的；滑动途中变成一滴拉长、透亮的玻璃，到位再变回来。
+                    val drop = (abs(place - place.roundToInt()) * 2f).coerceIn(0f, 1f)
+                    val grow = 3.dp.toPx() * drop
+                    val corner = Offset(place * (width + gap) - grow * 2, -grow)
+                    val body = Size(width + grow * 4, size.height + grow * 2)
+                    val bend = CornerRadius(round.x + grow * 3)
+                    drawRoundRect(colors.primary.copy(alpha = 1f - 0.45f * drop), corner, body, bend)
+                    if (drop > 0f) drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f * drop), Color.White.copy(alpha = 0.15f * drop), Color.White.copy(alpha = 0.6f * drop)), corner, corner + Offset(body.width, body.height)), corner, body, bend, style = Stroke(1.2.dp.toPx()))
+                }
             },
             horizontalArrangement = Arrangement.spacedBy(BlockGap),
         ) {
@@ -213,30 +268,22 @@ fun <T> ChoiceRow(title: String, note: String? = null, choices: List<Choice<T>>,
 }
 
 @Composable
-fun <T> ChoiceSheet(title: String, choices: List<Choice<T>>, value: T, onDismiss: () -> Unit, onPick: (T) -> Unit) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+fun <T> ChoiceSheet(title: String, choices: List<Choice<T>>, value: T, onDismiss: () -> Unit, onPick: (T) -> Unit) = GlassSheet(title, onDismiss) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.padding(top = 60.dp).widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(colors.surface)
-                .clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = 22.dp, bottom = 18.dp),
+    choices.forEach { c ->
+        val on = c.value == value
+        Row(
+            Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) colors.primary else Color.Transparent)
+                .selectable(selected = on, enabled = c.enabled, role = Role.RadioButton) { onDismiss(); onPick(c.value) }
+                .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), fontSize = 28.sp, fontFamily = Headline, color = colors.onSurface)
-            choices.forEach { c ->
-                val on = c.value == value
-                Row(
-                    Modifier.fillMaxWidth().background(if (on) colors.primary else Color.Transparent)
-                        .selectable(selected = on, enabled = c.enabled, role = Role.RadioButton) { onDismiss(); onPick(c.value) }
-                        .heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val fade = if (c.enabled) 1f else 0.42f
-                    Column(Modifier.weight(1f)) {
-                        Text(c.label, fontSize = 18.sp, color = (if (on) colors.onPrimary else colors.onSurface).copy(alpha = fade))
-                        if (c.note != null) Text(c.note, Modifier.padding(top = 1.dp), fontSize = 13.sp, lineHeight = 18.sp, color = if (on) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurfaceVariant)
-                    }
-                    if (on) Tick(colors.tertiary)
-                }
+            val fade = if (c.enabled) 1f else 0.5f
+            Column(Modifier.weight(1f)) {
+                Text(c.label, fontSize = 18.sp, color = (if (on) colors.onPrimary else colors.onSurface).copy(alpha = fade))
+                if (c.note != null) Text(c.note, Modifier.padding(top = 1.dp), fontSize = 13.sp, lineHeight = 18.sp, color = if (on) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurface.copy(alpha = 0.72f))
             }
+            if (on) Tick(if (colors.background.luminance() < 0.5f) colors.onPrimary else colors.tertiary)
         }
     }
 }

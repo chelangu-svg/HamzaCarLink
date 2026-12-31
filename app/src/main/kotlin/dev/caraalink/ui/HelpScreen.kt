@@ -1,7 +1,6 @@
 package dev.caraalink.ui
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +60,6 @@ private fun Question(item: HelpItem) {
             Text(item.title, Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
             Text(if (open) "−" else "+", Modifier.padding(start = 12.dp), fontSize = 26.sp, lineHeight = 26.sp, fontFamily = Numbers, color = MaterialTheme.colorScheme.primary)
         }
-        AnimatedVisibility(open) { Text(item.text, Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Reveal(open) { Text(item.text, Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

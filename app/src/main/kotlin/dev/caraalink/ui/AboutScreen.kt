@@ -72,17 +72,21 @@ private fun UpdateRow() {
     }
 
     fun update(r: UpdateCheck.Release) = if (r.apk != null) Updater.download(context, r) else note = "安装包尚未就绪，请稍后再试"
-    when (state) {
-        Updater.State.Idle -> ValueRow("检查更新", "检查") { Updater.check() }
-        Updater.State.Checking -> ValueRow("检查更新", "检查中…")
-        Updater.State.UpToDate -> ValueRow("检查更新", "已是最新版本") { Updater.check() }
-        Updater.State.NothingPublished -> ValueRow("检查更新", "暂无新版本") { Updater.check() }
-        is Updater.State.Available -> ValueRow("新版本 ${state.release.version}", "更新", note) { update(state.release) }
-        is Updater.State.Downloading -> {
-            ValueRow("正在下载 ${state.release.version}", "${state.percent}%", "下载完成后自动打开安装界面")
-            LinearProgressIndicator(progress = { state.percent / 100f }, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
-        }
-        is Updater.State.Ready -> ValueRow("${state.release.version} 已下载", "安装", note ?: "安装后设置会保留") { install(state) }
-        is Updater.State.Failed -> ValueRow("检查更新", "重试", state.message) { state.release?.let(::update) ?: Updater.check() }
+    // 始终是同一行，换状态时文字才能淡入淡出。
+    val row = when (state) {
+        Updater.State.Idle -> Row("检查更新", "检查") { Updater.check() }
+        Updater.State.Checking -> Row("检查更新", "检查中…")
+        Updater.State.UpToDate -> Row("检查更新", "已是最新版本") { Updater.check() }
+        Updater.State.NothingPublished -> Row("检查更新", "暂无新版本") { Updater.check() }
+        is Updater.State.Available -> Row("新版本 ${state.release.version}", "更新", note) { update(state.release) }
+        is Updater.State.Downloading -> Row("正在下载 ${state.release.version}", "${state.percent}%", "下载完成后自动打开安装界面")
+        is Updater.State.Ready -> Row("${state.release.version} 已下载", "安装", note ?: "安装后设置会保留") { install(state) }
+        is Updater.State.Failed -> Row("检查更新", "重试", state.message) { state.release?.let(::update) ?: Updater.check() }
+    }
+    ValueRow(row.title, row.value, row.note, row.onClick)
+    Appear((state as? Updater.State.Downloading)?.percent) { percent ->
+        LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
     }
 }
+
+private class Row(val title: String, val value: String, val note: String? = null, val onClick: (() -> Unit)? = null)
