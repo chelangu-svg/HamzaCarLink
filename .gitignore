@@ -42,3 +42,6 @@ carplay-usb/daemon/target/
 *.ko
 hypercar/src/main/assets/wired/
 .kotlin/
+
+# Rust 协议核心的编译产物
+rust/target/

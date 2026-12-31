@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** 只认一种明文版本的手机：先只开命令通道，协商完才开其余端口，全程不加密。 */
-private class PlainPhone(private val dialect: Dialect, private val ackFeatures: Boolean = true) : AutoCloseable {
+private class PlainPhone(private val version: Pair<Int, Int>, private val ackFeatures: Boolean = true) : AutoCloseable {
     private val loop = InetAddress.getByName("127.0.0.1")
     private val reserved = List(7) { ServerSocket(0, 5, loop) }
     private val numbers = reserved.map { it.localPort }
@@ -54,12 +54,12 @@ private class PlainPhone(private val dialect: Dialect, private val ackFeatures: 
             when (f.type) {
                 Msg.HU_PROTOCOL_VERSION -> {
                     tried += p.int(1)!! to (p.int(2) ?: 0)
-                    val ok = tried.last() == dialect.major to dialect.minor
+                    val ok = tried.last() == version
                     tx(Msg.VERSION_MATCH_STATUS, ProtoWriter().varint(1, if (ok) 1 else 2).build())
                     if (!ok) return
                     tx(Msg.MD_INFO, ProtoWriter().string(4, "vivo").string(14, "V2309A").build())
-                    if (dialect == Dialect.PLAIN_32) tx(Msg.MD_AUTH_RESULT, ProtoWriter().varint(1, 1).build())
-                    if (dialect == Dialect.PLAIN_32) tx(Msg.MD_FEATURE_REQUEST)
+                    if (version == 3 to 2) tx(Msg.MD_AUTH_RESULT, ProtoWriter().varint(1, 1).build())
+                    if (version == 3 to 2) tx(Msg.MD_FEATURE_REQUEST)
                 }
                 Msg.HU_FEATURE_RESPONSE -> {
                     features = p.messages(2).associate { it.string(1)!! to it.int(2)!! }
@@ -109,17 +109,17 @@ class PlainDialectTest {
     }
 
     @Test fun `a 3_0 phone is found after 4_1 is refused`() {
-        val phone = PlainPhone(Dialect.PLAIN_30)
+        val phone = PlainPhone(3 to 0)
         checkPictureAndTouch(phone)
         assertEquals(listOf(4 to 1, 3 to 0), phone.tried.toList())
         assertEquals(0, phone.features["CONTENT_ENCRYPTION"])
     }
 
     @Test fun `a 3_0 phone that never confirms the features still gets asked for video`() =
-        checkPictureAndTouch(PlainPhone(Dialect.PLAIN_30, ackFeatures = false))
+        checkPictureAndTouch(PlainPhone(3 to 0, ackFeatures = false))
 
     @Test fun `a 3_2 phone is found last`() {
-        val phone = PlainPhone(Dialect.PLAIN_32)
+        val phone = PlainPhone(3 to 2)
         checkPictureAndTouch(phone)
         assertEquals(listOf(4 to 1, 3 to 0, 3 to 2), phone.tried.toList())
         assertTrue(Msg.HU_AUTH_RESULT_ACK in phone.received)
@@ -133,17 +133,5 @@ class PlainDialectTest {
         c.start()
         assertTrue(video.poll(10, TimeUnit.SECONDS)!!.isKey)
         assertEquals(1, server.rounds)
-    }
-
-    @Test fun `an authenticated phone is never downgraded`() {
-        val p = DialectPicker(true)
-        repeat(5) { p.ended(DialectPicker.Round(picture = false, authenticated = true, rejected = false, negotiating = true)) }
-        assertEquals(Dialect.ENCRYPTED_41, p.current)
-    }
-
-    @Test fun `xiaomi and oppo are never probed`() {
-        val p = DialectPicker(false)
-        repeat(5) { p.ended(DialectPicker.Round(picture = false, authenticated = false, rejected = true, negotiating = true)) }
-        assertEquals(Dialect.ENCRYPTED_41, p.current)
     }
 }

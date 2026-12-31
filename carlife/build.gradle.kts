@@ -1,4 +1,4 @@
-// 纯 JVM 模块：不依赖 Android，协议部分可以在任何电脑上直接跑单元测试。
+// Rust 协议核心的 Kotlin 接口：不依赖 Android，在电脑上用本机编译的 Rust 库跑测试。
 plugins {
     id("org.jetbrains.kotlin.jvm")
 }
@@ -17,4 +17,9 @@ sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+}
+
+tasks.test {
+    dependsOn(":rustHost")
+    systemProperty("java.library.path", rootDir.resolve("rust/target/debug"))
 }

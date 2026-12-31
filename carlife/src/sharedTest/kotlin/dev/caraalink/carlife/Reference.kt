@@ -1,6 +1,5 @@
 /*
- * CarLife 4.1 本机接入（车机侧角色）。
- * 协议事实与状态机移植自 HyperCar（https://github.com/fw867/hypercar，GPL-3.0），用 Kotlin 重新实现。
+ * CarLife 的另一份独立实现，只给测试和 :fakecarwith 用：扮演手机那一侧，与 Rust 实现互相校验。
  * SPDX-License-Identifier: GPL-3.0-only
  */
 package dev.caraalink.carlife
@@ -13,18 +12,7 @@ import java.nio.ByteBuffer
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-/** 手机端车联服务在 127.0.0.1 上监听的七个端口，顺序就是拨号顺序。 */
-data class CarLifePorts(
-    val cmd: Int = 7240,
-    val video: Int = 8240,
-    val media: Int = 9240,
-    val tts: Int = 9241,
-    val vr: Int = 9242,
-    val ctrl: Int = 9340,
-    val data: Int = 9440,
-) {
-    val all get() = listOf(cmd, video, media, tts, vr, ctrl, data)
-}
+fun md5(s: String) = java.security.MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** 0x0001_8xxx 是车机发给手机，0x0001_0xxx 是手机发给车机。 */
 object Msg {

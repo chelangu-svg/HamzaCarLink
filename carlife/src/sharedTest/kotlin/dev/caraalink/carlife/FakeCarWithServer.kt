@@ -101,7 +101,7 @@ class FakeCarWithServer(
                     val challenge = p.string(1)!!
                     check(challenge.startsWith("2.0;") && '-' !in challenge)
                     val nonce = challenge.substring(4)
-                    val proof = Handshake.md5("CARLIFEXiaomi24129PN74C36$nonce")
+                    val proof = md5("CARLIFEXiaomi24129PN74C36$nonce")
                     tx(Msg.MD_AUTH_RESPONSE, ProtoWriter().string(1, if (badProof) proof.reversed() else proof).build())
                 }
                 Msg.HU_AUTH_RESULT -> {

@@ -3,7 +3,6 @@ package dev.caraalink.carlife
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -154,14 +153,49 @@ class CarLifeClientTest {
         assertTrue(r.ended.next().contains("握手超时"))
     }
 
+    /** 回调里抛异常、停掉以后再调用，都不能影响连接或让进程崩溃。 */
+    @Test fun `listener errors and calls after stop are harmless`() {
+        val server = FakeCarWithServer().also { closing += it }
+        val seen = LinkedBlockingQueue<Boolean>()
+        val c = CarLifeClient(object : CarLifeListener {
+            override fun onSource(width: Int, height: Int, fps: Int) = error("boom")
+            override fun onVideo(unit: AccessUnit) { seen += unit.isKey; error("boom") }
+        }, VideoRequest(1280, 720, 30), ports = server.ports, timing = FAST)
+        c.start()
+        assertEquals(listOf(true, false, false), List(3) { seen.next() })
+        assertEquals(1, server.rounds)
+        repeat(2) { c.stop() }
+        c.start(); c.key(1); c.requestKeyFrame(); c.releaseTouch(); c.touch(TouchAction.DOWN, listOf(TouchPoint(0, 1, 1)))
+        Thread.sleep(100)
+        assertEquals(1, server.rounds)
+    }
+
+    /** 大画面、高码率下一帧不少、顺序不乱。 */
+    @Test fun `a long stream arrives complete and in order`() {
+        val big = List(600) { i -> TestStream.p(i and 63) + ByteArray(60_000) { (it % 250 + 4).toByte() } }
+        val out = java.io.ByteArrayOutputStream()
+        (listOf(TestStream.sps, TestStream.pps, TestStream.idr(1)) + big).forEach(out::write)
+        val stream = out.toByteArray()
+        val server = FakeCarWithServer(frames = (stream.indices step 50_021).map { stream.copyOfRange(it, minOf(it + 50_021, stream.size)) })
+        connect(server)
+        assertTrue(r.video.next().isKey)
+        big.forEachIndexed { i, want -> assertArrayEquals("frame $i", want, r.video.next().data) }
+        assertEquals(1, server.rounds)
+    }
+
     @Test fun `stop during streaming leaves no worker behind`() {
         val server = FakeCarWithServer()
         val c = connect(server)
         r.video.next()
+        assertTrue(workers().isNotEmpty())
         c.stop()
         Thread.sleep(200)
-        assertFalse(Thread.getAllStackTraces().keys.any { it.isAlive && it.name.startsWith("carlife-") })
+        assertTrue(workers().isEmpty())
     }
+
+    /** Rust 线程不一定挂在虚拟机上，直接看系统里的线程名。 */
+    private fun workers() = java.io.File("/proc/self/task").listFiles().orEmpty()
+        .mapNotNull { runCatching { it.resolve("comm").readText().trim() }.getOrNull() }.filter { it.startsWith("cl-") }
 
     private companion object {
         val FAST = CarLifeTiming(fastRetryMs = 20, slowRetryMs = 50, heartbeatMs = 200, siblingWaitMs = 300, listenerMissingRepeatMs = 500)

@@ -36,6 +36,9 @@ android {
     sourceSets["test"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
     sourceSets["androidTest"].kotlin.srcDir("../aap/src/test/kotlin/net/prototux/aare/aap/sim")
 
+    sourceSets["debug"].jniLibs.srcDir(rootProject.layout.buildDirectory.dir("rust/rustDebug"))
+    sourceSets["release"].jniLibs.srcDir(rootProject.layout.buildDirectory.dir("rust/rustRelease"))
+
     buildFeatures {
         buildConfig = true
         aidl = true
@@ -90,6 +93,11 @@ android {
             unitTests.all { it.systemProperty("java.library.path", dir); it.systemProperty("hostCore", dir) }
         }
     }
+}
+
+tasks.configureEach {
+    if (name == "mergeDebugJniLibFolders") dependsOn(":rustDebug")
+    if (name == "mergeReleaseJniLibFolders") dependsOn(":rustRelease")
 }
 
 dependencies {

@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! CarLife 本机接入（车机侧角色）：连接手机自带的车联服务，取画面和声音，回传触摸。
+//! 协议事实来自 HyperCar（https://github.com/fw867/hypercar，GPL-3.0）。
+pub mod client;
+pub mod dialect;
+pub mod handshake;
+pub mod touch;
+pub mod video;
+pub mod wire;
