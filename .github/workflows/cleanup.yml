@@ -1,0 +1,34 @@
+name: Auto Cleanup
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency: hamzacarlink-cleanup
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep latest run only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions/runs"
+
+          gh api --paginate "$api?per_page=100" \
+            --jq '.workflow_runs[] | select(.status=="completed") | [.workflow_id,.run_number,.id] | @tsv' |
+            sort -k1,1n -k2,2nr -k3,3nr -u |
+            awk 'seen[$1]++ {print $3}' > old.txt
+
+          while read -r id; do
+            echo "Deleting run $id"
+            [[ "$(gh api "$api/$id" --jq .status)" == completed ]] || continue
+            gh api --method DELETE "$api/$id"
+            sleep 1
+          done < old.txt
