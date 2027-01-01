@@ -160,7 +160,7 @@ internal fun Modifier.swellOnPress(source: InteractionSource): Modifier {
 }
 
 @Composable
-private fun BackButton(onBack: () -> Unit, modifier: Modifier) = GlassCircle("返回", onBack, modifier) { color ->
+internal fun BackButton(onBack: () -> Unit, modifier: Modifier) = GlassCircle("返回", onBack, modifier) { color ->
     Canvas(Modifier.padding(end = 3.dp).size(10.dp, 18.dp)) {
         val p = Path().apply { moveTo(size.width, 0f); lineTo(0f, size.height / 2); lineTo(size.width, size.height) }
         drawPath(p, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))

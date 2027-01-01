@@ -57,7 +57,7 @@ import dev.caraalink.ui.HomeUi
 import dev.caraalink.ui.MenuItem
 import dev.caraalink.ui.NEARBY_PERMISSION
 import dev.caraalink.ui.NearbyCarsScreen
-import dev.caraalink.ui.RootScreen
+import dev.caraalink.ui.CarHomeAppsScreen
 import dev.caraalink.ui.SettingsPage
 import dev.caraalink.ui.SettingsScreen
 import dev.caraalink.ui.Tips
@@ -73,7 +73,7 @@ import io.github.hypercar.carplay.DiscoverabilityHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class SubPage { HELP, NEARBY, CALIBRATION, ROOT, CAR_MODEL }
+enum class SubPage { HELP, NEARBY, CALIBRATION, CAR_APPS, CAR_MODEL }
 
 /** 唯一的主界面，也是系统把“车机已插入”事件送达的地方。 */
 class MainActivity : ComponentActivity() {
@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
                 SubPage.HELP -> HelpScreen(AppSettings.source(this), AppSettings.output(this), back)
                 SubPage.NEARBY -> NearbyCarsScreen(back) { sub = null }
                 SubPage.CALIBRATION -> CalibrationScreen(back)
-                SubPage.ROOT -> RootScreen(back)
+                SubPage.CAR_APPS -> CarHomeAppsScreen(back)
                 SubPage.CAR_MODEL -> CarModelScreen(back)
             }
         }) {
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                 0 -> Home(shown = pager.settledPage == 0, onHelp = { sub = SubPage.HELP }, onPickCar = { sub = SubPage.NEARBY }, onModel = { sub = SubPage.CAR_MODEL }, onChanged = { changes++ })
                 1 -> SettingsScreen(changes) { p ->
                     sub = when (p) {
-                        SettingsPage.ROOT -> SubPage.ROOT
+                        SettingsPage.CAR_APPS -> SubPage.CAR_APPS
                         SettingsPage.CALIBRATION -> SubPage.CALIBRATION
                         SettingsPage.CAR_MODEL -> SubPage.CAR_MODEL
                     }

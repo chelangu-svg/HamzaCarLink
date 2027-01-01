@@ -68,7 +68,7 @@ jobs:
           bash .github/emulator-tests.sh
 
       # 连接车载蓝牙的进程要 Android 12 以上才有对应的系统接口，上面的模拟器是 Android 11。
-      - name: Bluetooth helper on Android 14
+      - name: Bluetooth helper and root script on Android 14
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           adb emu kill; sleep 10
@@ -77,6 +77,9 @@ jobs:
           sleep 20
           adb install -r app/build/outputs/apk/release/app-release.apk
           python3 .github/release-smoke.py bluetooth
+          adb install -r fakecarwith/build/outputs/apk/carwith/debug/fakecarwith-carwith-debug.apk
+          adb install -r fakecarwith/build/outputs/apk/maps/debug/fakecarwith-maps-debug.apk
+          python3 .github/release-smoke.py apps
 
       - if: always()
         uses: actions/upload-artifact@v7

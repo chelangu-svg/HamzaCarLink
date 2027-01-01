@@ -28,6 +28,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -302,7 +304,113 @@ class ScreensTest {
     }
 
     @Test fun calibration() { show { CalibrationScreen {} }; shot("calibration") }
-    @Test fun root() { show { RootScreen {} }; shot("root") }
+    @Test fun rootOptionsFollowTheSourceAndTheSwitch() {
+        org.robolectric.Shadows.shadowOf(rule.activity.packageManager).installPackage(android.content.pm.PackageInfo().apply {
+            packageName = "com.miui.carlink"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "com.miui.carlink" }
+        })
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        AppSettings.setRootEnabled(rule.activity, true)
+        var opened: SettingsPage? = null
+        var revision by mutableStateOf(0)
+        show(1) { SettingsScreen(revision) { opened = it } }
+        rule.onNodeWithText("清空日志").performScrollTo()
+        shot("settings-root")
+        rule.onNodeWithText("添加投屏应用").performScrollTo().performClick()
+        assertEquals(SettingsPage.CAR_APPS, opened)
+        rule.onNodeWithText("保持后台运行").assertExists()
+        rule.onNodeWithText("后台打开 CarWith").assertExists()
+        rule.onNodeWithText("电池优化").assertDoesNotExist()
+        AppSettings.setSource(rule.activity, SourceId.TEST_PATTERN); revision++
+        rule.onNodeWithText("添加投屏应用").assertDoesNotExist()
+        rule.onNodeWithText("使用 Root").performScrollTo().performClick()
+        rule.onNodeWithText("保持后台运行").assertDoesNotExist()
+        rule.onNodeWithText("电池优化").assertExists()
+    }
+    @Test fun withoutRootNothingElseIsOffered() {
+        AppSettings.setSource(rule.activity, SourceId.CARWITH)
+        show(1) { SettingsScreen(0) {} }
+        rule.onNodeWithText("使用 Root").assertExists()
+        rule.onNodeWithText("添加投屏应用").assertDoesNotExist()
+        rule.onNodeWithText("投屏应用画面").assertDoesNotExist()
+    }
+
+    /** 在应用列表里滚到这一行再点它右边的按钮；[icon] 为 true 时点车机屏里的图标。 */
+    private fun press(what: String, icon: Boolean = false) {
+        val list = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        if (icon) { list.performScrollToIndex(0); rule.onAllNodes(androidx.compose.ui.test.hasText(what))[0].performClick() }
+        else { list.performScrollToNode(androidx.compose.ui.test.hasContentDescription(what)); rule.onNode(androidx.compose.ui.test.hasContentDescription(what)).performClick() }
+        rule.waitForIdle()
+    }
+
+    /** 保存在自己的协程里跑，等待时要让主线程把它的后半段做完。 */
+    private fun waitLeft(done: () -> Boolean) = rule.waitUntil(8000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); done() }
+
+    private fun waitFor(text: String) = rule.waitUntil(8000) { rule.onAllNodes(androidx.compose.ui.test.hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun addingChangingAndRestoringCarApps() {
+        val phone = dev.caraalink.root.FakeCarWith(rule.activity).apply { commonApps() }
+        try {
+            phone.sh("set com.netease.cloudmusic=music")
+            var left = 0
+            var casting = false
+            var shown by mutableStateOf(0)
+            show { androidx.compose.runtime.key(shown) { CarHomeAppsScreen({ left++ }) { casting } } }
+            waitFor("高德地图")
+            rule.onNodeWithText("保存").assertDoesNotExist()
+            press("添加哔哩哔哩")
+            rule.onNodeWithText("仅停车时可用", substring = true).assertExists()
+            rule.onAllNodes(androidx.compose.ui.test.hasText("类型")).fetchSemanticsNodes().let { assertEquals("视频应用不能改类型", 0, it.size) }
+            press("添加谷歌地图")
+            press("网易云音乐", icon = true)
+            rule.onNodeWithText("音乐").assertIsDisplayed()
+            press("谷歌地图", icon = true)
+            shot("car-apps-type")
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performTouchInput { down(center); moveBy(Offset(0f, 900f)); moveBy(Offset(0f, 900f)); up() }
+            shot("car-apps")
+            press("谷歌地图", icon = true)
+            rule.onNodeWithText("其他").performClick()
+            casting = true
+            rule.onNodeWithText("保存").performClick()
+            waitFor("请先断开连接")
+            shot("car-apps-refused")
+            rule.onNodeWithText("知道了").performClick()
+            casting = false
+            rule.onNodeWithText("保存").performClick()
+            waitLeft { left == 1 }
+            assertEquals(mapOf("com.netease.cloudmusic" to 1, "com.google.android.apps.maps" to 17, "tv.danmaku.bili" to 2), phone.added())
+
+            shown++
+            waitFor("高德地图")
+            rule.onNodeWithText("保存").assertDoesNotExist()
+            for (n in listOf("网易云音乐", "谷歌地图", "哔哩哔哩")) press("移除$n")
+            rule.onNodeWithText("保存并还原").performClick()
+            waitLeft { left == 2 }
+            assertEquals(phone.original, phone.cache.readText())
+        } finally { phone.close() }
+    }
+    @Test @Config(qualifiers = "+night") fun carAppsDark() {
+        val phone = dev.caraalink.root.FakeCarWith(rule.activity).apply { commonApps() }
+        try {
+            phone.sh("set com.netease.cloudmusic=music com.google.android.apps.maps=map")
+            show { CarHomeAppsScreen({}) { false } }
+            waitFor("高德地图")
+            shot("car-apps-dark")
+        } finally { phone.close() }
+    }
+    @Test fun carAppsWithoutRootExplainsAndCannotSave() {
+        val phone = dev.caraalink.root.FakeCarWith(rule.activity).apply { commonApps() }
+        dev.caraalink.root.CarHomeApps.run = { dev.caraalink.root.RootShell.Result(-1, "无法执行 su") }
+        try {
+            show { CarHomeAppsScreen({}) { false } }
+            waitFor("未获得 Root 授权")
+            shot("car-apps-noroot")
+            rule.onNodeWithText("高德地图").assertDoesNotExist()
+            rule.onNodeWithText("保存").assertDoesNotExist()
+            phone.use()
+            rule.onNodeWithText("重试").performClick()
+            waitFor("高德地图")
+        } finally { phone.close() }
+    }
     @Test fun help() { show { HelpScreen(dev.caraalink.source.SourceId.CARWITH, dev.caraalink.settings.AppSettings.Output.CARBITLINK) {} }; shot("help") }
     @Test fun settingsFollowThePhoneBrand() {
         org.robolectric.shadows.ShadowBuild.setManufacturer("HONOR"); org.robolectric.shadows.ShadowBuild.setBrand("HONOR")

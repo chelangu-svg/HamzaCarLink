@@ -58,7 +58,7 @@ class PhoneBrandTest {
     @Test fun rootCommandsMatchThePhone() {
         assertTrue(RootTweak.all("p", "CarWith", true).last().apply.contains("10021"))
         val oppo = RootTweak.all("p", "Car+", false)
-        assertFalse(oppo.any { "10021" in it.apply + it.revert + it.why || "CarWith" in it.why })
+        assertFalse(oppo.any { "10021" in it.apply + it.revert + it.why || "CarWith" in it.title })
         assertEquals(1, RootTweak.all("p", null, true).size)
     }
 }

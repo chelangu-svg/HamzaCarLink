@@ -1,6 +1,8 @@
 package dev.caraalink.ui
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import dev.caraalink.androidauto.PhoneCertificate
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.link.TouchCalibration
+import dev.caraalink.root.CarHomeApps
 import dev.caraalink.root.RootShell
 import dev.caraalink.root.RootTweak
 import dev.caraalink.R
@@ -51,6 +55,7 @@ import dev.caraalink.settings.AppSettings
 import dev.caraalink.phone.PhoneBrand
 import dev.caraalink.phone.page
 import dev.caraalink.source.CarLifeApp
+import dev.caraalink.source.CarLifeLauncher
 import dev.caraalink.source.SourceId
 import dev.caraalink.settings.AppSettings.AudioOutput
 import dev.caraalink.video.ScaleMode
@@ -58,7 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class SettingsPage { CALIBRATION, ROOT, CAR_MODEL }
+enum class SettingsPage { CALIBRATION, CAR_APPS, CAR_MODEL }
 
 @Composable
 fun SettingsScreen(revision: Int, onOpen: (SettingsPage) -> Unit) {
@@ -134,18 +139,10 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
         SwitchRow("断线重连", null, AppSettings.autoReconnectUsb(c)) { AppSettings.setAutoReconnect(c, it) }
     }
     }
-    BackgroundSection(c, app?.label)
-    if (!output.isCarPlay) Section("高级") {
-        if (output == AppSettings.Output.ANDROID_AUTO || output == AppSettings.Output.AUTO) {
-            AndroidAutoCertificateRow(c)
-            RowDivider()
-        }
-        ValueRow("Root", if (AppSettings.rootEnabled(c)) "已启用" else "未启用", when {
-            source == SourceId.GOOGLE_MAPS -> "谷歌地图来源需要"
-            app != null -> "可选。启用后可在后台打开${app.label.afterText()}"
-            else -> "当前来源不需要"
-        }) { onOpen(SettingsPage.ROOT) }
-    }
+    var root by remember { mutableStateOf(AppSettings.rootEnabled(c)) }
+    BackgroundSection(c, app?.label, root)
+    if (!output.isCarPlay || source == SourceId.CARWITH) RootSection(c, source, app?.label, output == AppSettings.Output.CARPLAY_WIRED, root, { root = it }) { onOpen(SettingsPage.CAR_APPS) }
+    if (output == AppSettings.Output.ANDROID_AUTO || output == AppSettings.Output.AUTO) Section("高级") { AndroidAutoCertificateRow(c) }
     Section("诊断") {
         SwitchRow("详细日志", "排查问题时打开", AppSettings.verboseLogging(c)) {
             AppSettings.setVerboseLogging(c, it)
@@ -159,6 +156,20 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
         ValueRow("导出日志", "分享", "包含手机型号和车机信息，请勿公开") {
             runCatching { c.startActivity(Intent.createChooser(DiagnosticLogger(c, "share").shareAllLogsIntent(), "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
+        Reveal(root && source == SourceId.CARWITH) {
+            RowDivider()
+            val scope = rememberCoroutineScope()
+            ValueRow("投屏应用画面", "复制", "应用没有铺满车机时，保持画面不动再复制") {
+                scope.launch {
+                    val said = withContext(Dispatchers.IO) { CarHomeApps.diag(c) }
+                    said.onSuccess {
+                        DiagnosticLogger(c, "car-home-apps").log(it)
+                        c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("HamzaCarLink", it))
+                        Tips.show("已复制")
+                    }.onFailure { Tips.show(it.message.orEmpty()) }
+                }
+            }
+        }
         RowDivider()
         ValueRow("清空日志", "清空") { DiagnosticLogger.clearAll(c); Tips.show("日志已清空") }
     }
@@ -166,7 +177,7 @@ private fun SettingsBody(source: SourceId, output: AppSettings.Output, onOpen: (
 
 @SuppressLint("BatteryLife")
 @Composable
-private fun BackgroundSection(c: Context, app: String?) {
+private fun BackgroundSection(c: Context, app: String?, root: Boolean) {
     // 用户从系统设置回来时重新读取。
     var tick by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -178,18 +189,68 @@ private fun BackgroundSection(c: Context, app: String?) {
     fun open(i: Intent) { runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Tips.show("这台手机没有这个页面") } }
     val self = Uri.parse("package:${c.packageName}")
     Section("后台运行") {
+        // 启用 Root 后，这两项在 Root 里直接开关。
+        Reveal(!root) {
         ValueRow("电池优化", if (exempt) "已豁免" else "去设置", "豁免后，息屏时画面不中断") { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)) }
+        RowDivider()
         if (app != null) {
-            RowDivider()
             ValueRow("悬浮窗权限", if (overlay) "已允许" else "去设置", "允许连接车机时直接打开${app.afterText()}") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)) }
+            RowDivider()
+        }
         }
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)
         phone.background?.let { b ->
-            RowDivider()
             ValueRow(b.title, "去设置", "$system 需要单独允许：${b.path}") { open(b.page(c) ?: details) }
+            RowDivider()
         }
-        RowDivider()
         ValueRow("应用权限", "去设置", phone.popupPath?.takeIf { app != null }?.let { "$system 还需允许“后台弹出界面”：$it" } ?: "通知、附近的设备等权限") { open(details) }
+    }
+}
+
+/** Root 总开关，以及要用到它的功能。开关显示系统里的实际状态，命令没成功就拨回去。 */
+@Composable
+private fun RootSection(c: Context, source: SourceId, app: String?, wired: Boolean, root: Boolean, onRoot: (Boolean) -> Unit, onApps: () -> Unit) = Section("Root") {
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableIntStateOf(0) }
+    var asking by remember { mutableStateOf(false) }
+    key(tick) {
+        SwitchRow("使用 Root", when {
+            asking -> "等待授权"
+            source == SourceId.GOOGLE_MAPS -> "谷歌地图来源需要"
+            wired -> "有线 CarPlay 始终需要 Root，不受此项影响"
+            else -> "可选，只在用到时调用"
+        }, root || asking) { on ->
+            if (!on) { AppSettings.setRootEnabled(c, false); onRoot(false) } else if (!asking) {
+                asking = true
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { RootShell.available() }
+                    asking = false
+                    tick++
+                    AppSettings.setRootEnabled(c, ok)
+                    onRoot(ok)
+                    if (!ok) Tips.show("未获得 Root 授权，请在 Root 管理器中允许 HamzaCarLink")
+                }
+            }
+        }
+    }
+    Reveal(root) {
+        RootTweak.all(c.packageName, app, PhoneBrand.current() == PhoneBrand.XIAOMI).forEach { t ->
+            RowDivider()
+            key(tick) {
+                SwitchRow(t.title, t.why, t.isOn(c)) { on ->
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { RootShell.run(if (on) t.apply else t.revert) }
+                        if (!r.ok) Tips.show("设置失败：${r.output.ifBlank { "${r.code}" }}")
+                        tick++
+                    }
+                }
+            }
+        }
+        if (source == SourceId.CARWITH) {
+            RowDivider()
+            val ready = remember { CarLifeLauncher.check(c, CarLifeApp.XIAOMI) != CarLifeLauncher.Availability.MISSING }
+            ValueRow("添加投屏应用", if (ready) "选择" else "不可用", if (ready) "把手机应用放到 CarWith 的车机主页" else "没有找到小米 CarWith", onApps.takeIf { ready })
+        }
     }
 }
 
@@ -249,51 +310,5 @@ private fun Tune(title: String, value: Float, range: ClosedFloatingPointRange<Fl
         Slider(value.coerceIn(range), onChange, valueRange = range,
             thumb = { Box(Modifier.size(16.dp, 30.dp).background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(5.dp)).border(1.5.dp, MaterialTheme.colorScheme.onTertiary, RoundedCornerShape(5.dp))) },
             track = { Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(2.dp))) })
-    }
-}
-
-@Composable
-fun RootScreen(onBack: () -> Unit) = Page("Root", "所有命令均在下方列出，执行后即退出，不常驻后台", onBack, 24) {
-    val c = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val source = remember { AppSettings.source(c) }
-    val app = remember { CarLifeApp.entries.firstOrNull { it.source == source }?.label }
-    var enabled by remember { mutableStateOf(AppSettings.rootEnabled(c)) }
-    var output by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    fun run(label: String, command: String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val r = withContext(Dispatchers.IO) { RootShell.run(command) }
-            output = "$label：${if (r.ok) "完成" else "失败（${r.code}）"}\n${r.output.ifBlank { "没有输出" }}"
-            busy = false
-        }
-    }
-    Section {
-        SwitchRow("使用 Root", "用来${when {
-            source == SourceId.GOOGLE_MAPS -> "在车机上运行谷歌地图，以及"
-            app != null -> "在后台打开 $app，以及"
-            else -> ""
-        }}执行下面的命令。关闭后不再调用 su", enabled) { on ->
-            if (!on) { enabled = false; AppSettings.setRootEnabled(c, false) } else scope.launch {
-                enabled = true
-                val ok = withContext(Dispatchers.IO) { RootShell.available() }
-                AppSettings.setRootEnabled(c, ok)
-                enabled = ok
-                output = if (ok) "已获得 Root 授权" else "未获得 Root 授权，请在 Root 管理器中允许 HamzaCarLink"
-            }
-        }
-    }
-    Reveal(enabled) { RootTweak.all(c.packageName, app, PhoneBrand.current() == PhoneBrand.XIAOMI).forEach { t ->
-        Section(t.title) {
-            Body(t.why)
-            ValueRow("启用", if (busy) "执行中" else "执行", t.apply) { run(t.title, t.apply) }
-            RowDivider()
-            ValueRow("恢复", if (busy) "执行中" else "执行", t.revert) { run("恢复" + t.title, t.revert) }
-        }
-    } }
-    Appear(output) {
-        Section("结果") { Text(it, Modifier.smoothHeight().padding(horizontal = 24.dp, vertical = 10.dp), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface) }
     }
 }
