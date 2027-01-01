@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 取自 HamzaCarApp 1.9（829f9f8），GPL-3.0。改动：保存失败时应用名单一并退回；没有加过应用时，查看状态不留下文件。
+# 取自 HamzaCarApp 1.9（829f9f8），GPL-3.0。改动：保存失败时应用名单一并退回；没有加过应用时，查看状态不留下文件；兼容 Android 14 的 nsenter。
 # 只用 root 把应用加进 CarWith 白名单，不需要 LSPosed / Xposed。
 #   查看状态：su -c sh carwith-root.sh status
 #   加入应用：su -c sh carwith-root.sh add 包名 [包名...]
@@ -109,9 +109,12 @@ apply() {
 if [ -z "$T_CACHE" ] && [ -z "$IN_GLOBAL" ]; then
     mkdir -p "$DIR" || die "不能创建 $DIR"
     [ "$0" -ef "$DIR/run.sh" ] || cp "$0" "$DIR/run.sh" || die "不能写入 $DIR"
-    why=$(nsenter -t 1 -m -- true 2>&1) || die "这个 Root 不允许切换到系统的挂载空间。$why"
+    # Android 14 自带的 nsenter 会把 -t 1 读成 0，所以不行时直接给出路径
+    ns="-t 1 -m"
+    nsenter $ns -- true 2>/dev/null || ns=--mount=/proc/1/ns/mnt
+    why=$(nsenter $ns -- true 2>&1) || die "这个 Root 不允许切换到系统的挂载空间。$why"
     export IN_GLOBAL=1
-    exec nsenter -t 1 -m -- /system/bin/sh "$DIR/run.sh" "$@"
+    exec nsenter $ns -- /system/bin/sh "$DIR/run.sh" "$@"
 fi
 cmd=${1:-status}
 [ $# -gt 0 ] && shift
