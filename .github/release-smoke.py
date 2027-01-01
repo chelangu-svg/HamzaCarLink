@@ -1,5 +1,5 @@
 """装上压缩过的正式包，像用户一样点界面：选“本机显示”，连上替身 CarWith，看画面和触摸，再逐页打开。"""
-import re, subprocess, sys, time
+import re, struct, subprocess, sys, time
 APP = "io.github.hamzacarlink.app"
 OUT = "emulator-results"
 
@@ -58,6 +58,7 @@ def alive():
 
 def steps():
     adb("shell", f"am force-stop com.miui.carlink"); adb("logcat", "-c")
+    adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(8)
     shot("home"); alive()
     # 模拟器不是小米手机，默认来源不是 CarWith，要先选。
@@ -71,7 +72,8 @@ def steps():
     seen = colours(); print("画面里红、绿、蓝各占 %", seen)
     if min(seen) < 2: raise SystemExit("预览里没有 CarWith 的画面")
     shot("carwith")
-    w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
+    # 预览是横屏，wm size 给的是竖屏尺寸，所以用截图开头的实际宽高。
+    w, h = struct.unpack("<II", adb("exec-out", "screencap", raw=True)[:8]); print("屏幕", w, h)
     adb("shell", f"input tap {w // 2} {h // 2}")
     wait_log("FakeCarWith: touch", 15); alive()
     adb("shell", "input keyevent BACK"); time.sleep(1); adb("shell", "input keyevent BACK"); time.sleep(3)
