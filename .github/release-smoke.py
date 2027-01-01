@@ -56,7 +56,17 @@ def alive():
         if any(bad in l and "uiautomator" not in l for l in log.splitlines()): raise SystemExit(f"日志里有 {bad}")
     if not adb("shell", f"pidof {APP}").strip(): raise SystemExit("应用已经退出")
 
+def verify():
+    """让系统把每个类都检查一遍。没通过的类平时看不出来，用到那个功能时才会报 VerifyError。"""
+    adb("logcat", "-c")
+    print("类检查", adb("shell", f"cmd package compile -m verify -f {APP}").strip())
+    log = adb("logcat", "-d")
+    if "dex2oat" not in log: raise SystemExit("日志里没有 dex2oat，类检查没有真的运行")
+    bad = sorted({l.split("dex2oat", 1)[1][:300] for l in log.splitlines() if "Verification error in" in l or "failed to verify" in l})
+    if bad: raise SystemExit("系统拒绝加载这些类：\n" + "\n".join(bad))
+
 def steps():
+    verify()
     adb("shell", f"am force-stop com.miui.carlink"); adb("logcat", "-c")
     adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(8)

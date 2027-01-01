@@ -29,7 +29,9 @@ internal class ShellWifiSelection {
         @Volatile var targetSeen = false
         @Volatile var selected = false
         @Volatile var result = "unreported"
-        fun summary() = "OK Wi-Fi selector released callback_ready=$callbackReady target_seen=$targetSeen select_called=$selected result=$result"
+        /** Why the active request was last not taken as ours; empty once it was. */
+        @Volatile var request = "unchecked"
+        fun summary() = "OK Wi-Fi selector released callback_ready=$callbackReady target_seen=$targetSeen select_called=$selected result=$result request=${request.ifEmpty { "own" }}"
     }
     private var lease: Lease? = null
     private var lastClosed: Pair<String, String>? = null
@@ -179,7 +181,7 @@ internal class ShellWifiSelection {
                 synchronized(this) {
                     if (lease?.token == token) {
                         if (!gate.beginAttempt()) stop(token)
-                        else if (!activeRequestOwned(uid, ssid)) {
+                        else if (requestMismatch(uid, ssid).also { evidence.request = it }.isNotEmpty()) {
                             worker.schedule({ register() }, 150, TimeUnit.MILLISECONDS)
                         } else {
                             try {
@@ -230,15 +232,17 @@ internal class ShellWifiSelection {
     }
 
     companion object {
-    fun activeRequestOwned(uid: Int, ssid: String): Boolean {
+    fun activeRequestOwned(uid: Int, ssid: String): Boolean = requestMismatch(uid, ssid).isEmpty()
+
+    private fun requestMismatch(uid: Int, ssid: String): String {
         // The callback API does not expose the requestor. Read only the active factory request;
         // never approve another app's request, even when it names the same AP.
         val process = ProcessBuilder("/system/bin/dumpsys", "-t", "2", "wifi").redirectErrorStream(true).start()
         return try {
-            val own = process.inputStream.bufferedReader().useLines { lines ->
-                lines.any { WifiRequestOwner.matches(it, uid, ssid) }
+            process.inputStream.bufferedReader().useLines { lines ->
+                val found = lines.mapNotNull { WifiRequestOwner.mismatch(it, uid, ssid) }.toList()
+                if (found.any { it.isEmpty() }) "" else found.firstOrNull() ?: "no_active_request"
             }
-            own
         } finally { process.destroy() }
     }
     }

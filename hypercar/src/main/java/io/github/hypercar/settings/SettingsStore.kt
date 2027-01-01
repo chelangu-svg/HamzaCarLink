@@ -102,7 +102,7 @@ object SettingsStore {
         for (name in listOf(
             "io.github.hypercar.autowake.CarBluetoothReceiver",
             "io.github.hypercar.carui.MusicNotificationListener",
-            "io.github.hypercar.autowake.HamzaCarLinkService",
+            "io.github.hypercar.autowake.HyperCarService",
         )) {
             context.packageManager.setComponentEnabledSetting(
                 android.content.ComponentName(context.packageName, name),
