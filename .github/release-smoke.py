@@ -48,6 +48,8 @@ def steps():
     adb("shell", f"am force-stop com.miui.carlink"); adb("logcat", "-c")
     adb("shell", f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(8)
     shot("home"); alive()
+    # 模拟器不是小米手机，默认来源不是 CarWith，要先选。
+    tap(lambda t: t.endswith("▾")); tap(lambda t: t.startswith("小米 CarWith"))
     tap(lambda t: t.endswith("▾"), last=True); shot("outputs")
     tap(lambda t: t.startswith("本机显示"))
     tap(lambda t: t == "打开本机显示")
@@ -65,5 +67,8 @@ try:
     print("通过  压缩后的正式包")
 except SystemExit as e:
     print("失败  压缩后的正式包：", e)
+    print("界面：", [n[0] for n in nodes()])
+    print(adb("shell", f"tail -n 40 /sdcard/Android/data/{APP}/files/logs/*.log"))
+    print("\n".join(l for l in adb("logcat", "-d").splitlines() if re.search("AndroidRuntime|FATAL|DEBUG  |UnsatisfiedLink|NoSuchMethod|FakeCarWith", l))[-6000:])
     shot("failed"); open(f"{OUT}/release.logcat.txt", "w").write(adb("logcat", "-d"))
     sys.exit(1)
