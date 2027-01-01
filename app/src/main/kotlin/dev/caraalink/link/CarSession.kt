@@ -47,6 +47,8 @@ class CarSession(
     private var lastBitRate = -1
     @Volatile private var encoder: CarVideoEncoder? = null
     private val features = CarFeatures(context)
+    /** 测试画面没有声音，不用管蓝牙。 */
+    private val sound = if (sourceId == SourceId.TEST_PATTERN) null else CarSound(context, logger::log)
     private val display = CarDisplay(context)
     private var source: ProjectionSource? = null
 
@@ -78,6 +80,7 @@ class CarSession(
     @Synchronized
     internal fun begin(fd: Int, qd: Boolean) {
         features.start()
+        sound?.start()
         link = CarBitLink.usb(this, fd, qd, phone(), AppSettings.multiTouch(context), AppSettings.touchCalibration(context), AppSettings.verboseLogging(context))
         main.postDelayed(statsTick, STATS_MS)
     }
@@ -86,6 +89,7 @@ class CarSession(
     @Synchronized
     fun startWireless() {
         features.start()
+        sound?.start()
         link = CarBitLink.wireless(this, phone(), AppSettings.multiTouch(context), AppSettings.touchCalibration(context), AppSettings.verboseLogging(context))
         main.postDelayed(statsTick, STATS_MS)
     }
@@ -114,6 +118,7 @@ class CarSession(
         source?.stop(handover)
         source = null
         main.post { features.stop() }
+        sound?.stop()
         link?.release()
         encoder?.release()
         encoder = null
@@ -125,11 +130,14 @@ class CarSession(
         val info = runCatching { JSONObject(json) }.getOrNull() ?: return
         logger.log("Head unit: ${info.optString("HUName")} screenType=${info.optInt("screenType")} " +
             "mirror=${info.optBoolean("supportScreenMirroring")} touch=${info.optBoolean("supportScreenTouch")}")
+        sound?.introduced(info)
         ConnectionStateHolder.update {
             val attached = if (it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR) ConnectionPhase.ATTACHED else it.phase
             it.copy(carName = info.optString("carBrand").ifBlank { null }, phase = attached, lastError = null)
         }
     }
+
+    override fun carBluetooth(json: String) { sound?.bluetooth(json) }
 
     private var last = LinkStats(LongArray(5))
     private val statsTick = object : Runnable {

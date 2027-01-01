@@ -16,6 +16,7 @@ class CarBitLinkTest {
         val calls = CopyOnWriteArrayList<String>()
         override fun log(line: String) = Unit
         override fun clientInfo(json: String) { calls += "info $json" }
+        override fun carBluetooth(json: String) { calls += "bluetooth $json" }
         override fun answer(command: Int): ByteArray? = if (command == 0x10430) "位置".toByteArray() else null
         override fun allowed(local: String) = local == "127.0.0.1"
         override fun configure(width: Int, height: Int, encodeWidth: Int, encodeHeight: Int, fps: Int, bitRate: Int) { calls += "configure $width $height $encodeWidth $encodeHeight $fps $bitRate" }
@@ -54,6 +55,8 @@ class CarBitLinkTest {
         main.read(ByteBuffer.wrap(main.read(16)).order(ByteOrder.LITTLE_ENDIAN).getInt(4) - 16).let { assertTrue(String(it).contains("\"phoneBrand\":\"小米\"")) }
         assertEquals("位置", String(main.read(16 + 6), 16, 6))
         eventually { "info {\"HUName\":\"车\"}" in r.calls }
+        main.write(pxc(0x10400, "{\"name\":\"蓝牙\"}".toByteArray()))
+        eventually { "bluetooth {\"name\":\"蓝牙\"}" in r.calls }
 
         val video = Socket("127.0.0.1", 10920).apply { soTimeout = 10_000 }
         link.reset(pull = true)

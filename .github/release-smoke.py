@@ -65,6 +65,14 @@ def verify():
     bad = sorted({l.split("dex2oat", 1)[1][:300] for l in log.splitlines() if "Verification error in" in l or "failed to verify" in l})
     if bad: raise SystemExit("系统拒绝加载这些类：\n" + "\n".join(bad))
 
+def bluetooth():
+    """以 shell 身份跑一次蓝牙连接进程，找一台不存在的设备：能走到“没有配对”，说明系统接口都对得上。"""
+    adb("shell", "cmd bluetooth_manager enable"); time.sleep(5)
+    apk = adb("shell", f"pm path {APP}").split(":", 1)[1].splitlines()[0].strip()
+    out = adb("shell", f"app_process -Djava.class.path={apk} /system/bin dev.caraalink.root.BluetoothConnector {'没有这台'.encode().hex()}").strip()
+    print("蓝牙连接进程", out)
+    if "RESULT NOT_PAIRED" not in out: raise SystemExit("蓝牙连接进程没有正常工作")
+
 def steps():
     verify()
     adb("shell", f"am force-stop com.miui.carlink"); adb("logcat", "-c")
@@ -89,6 +97,9 @@ def steps():
     adb("shell", "input keyevent BACK"); time.sleep(1); adb("shell", "input keyevent BACK"); time.sleep(3)
     for page in ("设置", "关于"):
         tap(lambda t: t == page, last=True); shot("settings" if page == "设置" else "about"); alive()
+
+if sys.argv[1:] == ["bluetooth"]:
+    bluetooth(); print("通过  蓝牙连接进程"); sys.exit()
 
 try:
     steps()

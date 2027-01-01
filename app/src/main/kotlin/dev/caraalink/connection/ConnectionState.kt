@@ -43,6 +43,8 @@ data class ConnectionSnapshot(
     val sourceStatus: String? = null,
     /** 与车机协商出来的编码尺寸。 */
     val videoSize: Pair<Int, Int>? = null,
+    /** 没连车载蓝牙、声音只能从手机出来时，是要连的蓝牙名；正常时为 null。 */
+    val soundOnPhone: String? = null,
 )
 
 /**

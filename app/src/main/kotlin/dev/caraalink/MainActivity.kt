@@ -213,6 +213,7 @@ class MainActivity : ComponentActivity() {
                 fps = if (carPlayOn) cp?.fps?.toString() else if (streaming) "$fps" else null,
                 notice = notice,
                 protocol = if (carPlayOn) null else snapshot.protocol,
+                bluetooth = if (carPlayOn) null else snapshot.soundOnPhone,
                 carPlayInfo = if (!carPlayOn) null else CarPlayInfo(
                     needs = needs,
                     model = if (wiredCarPlay) null else CarPlayControl.modelName(this),
@@ -241,6 +242,7 @@ class MainActivity : ComponentActivity() {
             onModel = onModel,
             onMakeDiscoverable = { CarPlayControl.makeDiscoverable(discoverability) },
             onResetPairing = { scope.launch { notice = CarPlayControl.resetFailedPairing(this@MainActivity) } },
+            onBluetooth = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) } },
             onOpenPhoneApp = { if (!CarPlayControl.openPhoneCarLife(this)) notice = "无法打开手机车联，请从手机设置进入" },
         ))
     }

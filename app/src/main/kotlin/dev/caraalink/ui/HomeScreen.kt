@@ -61,6 +61,8 @@ data class HomeModel(
     val notice: String? = null,
     /** 已连接时实际使用的协议。 */
     val protocol: String? = null,
+    /** 声音只能从手机出来时，该连的车载蓝牙名。 */
+    val bluetooth: String? = null,
     /** 只有输出是 CarPlay 时才有。 */
     val carPlayInfo: CarPlayInfo? = null,
 )
@@ -90,6 +92,7 @@ class HomeActions(
     val onMakeDiscoverable: () -> Unit = {},
     val onResetPairing: () -> Unit = {},
     val onOpenPhoneApp: () -> Unit = {},
+    val onBluetooth: () -> Unit = {},
 )
 
 @Composable
@@ -105,6 +108,7 @@ private fun HomeContent(m: HomeModel, a: HomeActions, onRoadHeight: (Int) -> Uni
     Box(Modifier.onSizeChanged { onRoadHeight(it.height) }) { Road(m, a, sourceTitle) { picking = it } }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
         Appear((m.resolution to m.fps).takeIf { m.ui.active && (m.resolution != null || m.fps != null) }) { (resolution, fps) -> Readings(resolution, fps) }
+        Appear(m.bluetooth.takeIf { m.ui.active }) { Section("声音") { ValueRow(it, "去连接", "声音正从手机播放。连接蓝牙后，从车上播放", onClick = a.onBluetooth) } }
         Reveal(!m.ui.active) { Preparations(m, a) }
         Section {
             ValueRow("连接帮助", "查看", onClick = a.onHelp)

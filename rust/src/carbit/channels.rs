@@ -5,6 +5,8 @@ use super::touch::{self, Tracker};
 use super::*;
 
 const CLIENT_INFO: i32 = 0x10010;
+/// 车机的蓝牙：名称、地址、配对码，请手机连过去。刚连上时名称往往是空的。
+const CAR_BLUETOOTH: i32 = 0x10400;
 pub const P2C_CHANNEL: i32 = 0x20000;
 pub const APP_FOREGROUND: i32 = 0x20020;
 pub const HEARTBEAT: i32 = 0x7000_0000;
@@ -204,6 +206,7 @@ impl Channels {
             return;
         }
         if ![HEARTBEAT, CHECK_NETWORK, QUERY_GPS].contains(&cmd) { self.log(format!("PXC C2P 0x{cmd:08X} len={}{}", body.len(), preview(body))); }
+        if cmd == CAR_BLUETOOTH { if let Ok(s) = std::str::from_utf8(body) { self.host.car_bluetooth(s); } }
         if cmd == CLIENT_INFO {
             if let Ok(s) = std::str::from_utf8(body) { self.host.client_info(s); }
             c.stream.write(&pxc(cmd + 1, self.client_info().as_bytes(), 0));

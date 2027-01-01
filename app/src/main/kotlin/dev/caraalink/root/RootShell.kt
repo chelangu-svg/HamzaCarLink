@@ -8,9 +8,10 @@ object RootShell {
 
     fun available(): Boolean = run("id").let { it.ok && it.output.contains("uid=0") }
 
-    fun run(command: String, timeoutSeconds: Long = 15): Result {
+    /** [uid] 为 2000 时以 shell 身份执行，权限比 Root 小。 */
+    fun run(command: String, timeoutSeconds: Long = 15, uid: Int = 0): Result {
         val p = try {
-            ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+            ProcessBuilder(if (uid == 0) listOf("su", "-c", command) else listOf("su", "$uid", "-c", command)).redirectErrorStream(true).start()
         } catch (e: Exception) {
             return Result(-1, "无法执行 su：${e.message}")
         }

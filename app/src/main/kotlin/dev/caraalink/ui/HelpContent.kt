@@ -106,10 +106,10 @@ private fun problems(source: SourceId, app: CarLifeApp?, output: Output, phone: 
     if (output == Output.ANDROID_AUTO) add(HelpItem("车机不接受证书", "这台车机只接受谷歌的证书，请更换输出协议。"))
     if (output.isCarPlay) add(HelpItem("已连接但没有画面", "在车机屏幕上点 CarPlay 图标或手机卡片。"))
     if (app != null && usb) {
-        add(HelpItem("没有声音", "手机需连接车载蓝牙，车机音源选蓝牙。仍无声音时，将“音频输出”改为 HamzaCarLink。"))
+        add(HelpItem("没有声音，或声音从手机播放", "亿连车机通过蓝牙播放声音，插着数据线也需连接车载蓝牙，并将车机音源选为蓝牙。仍无声音时，将“音频输出”改为 HamzaCarLink。"))
         add(HelpItem("声音重复", "将设置中的“音频输出”改为“音乐应用”。"))
     }
-    if (source == SourceId.ANDROID_AUTO && usb) add(HelpItem("没有声音", "手机需连接车载蓝牙，车机音源选蓝牙。"))
+    if (source == SourceId.ANDROID_AUTO && usb) add(HelpItem("没有声音，或声音从手机播放", "亿连车机通过蓝牙播放声音，插着数据线也需连接车载蓝牙，并将车机音源选为蓝牙。"))
     if (!output.isCarPlay && output != Output.LOCAL) add(HelpItem("触摸位置有偏差",
         if (source == SourceId.TEST_PATTERN) "点画面中间的“触控校准”，依次点准两个十字。" else "将来源改为“测试画面”并连接，点“触控校准”，依次点准两个十字。"))
     if (output != Output.LOCAL) add(HelpItem("息屏后中断", "在设置的“后台运行”中豁免电池优化" + (phone.background?.let { "，并设置“${it.title}”。" } ?: "。")))

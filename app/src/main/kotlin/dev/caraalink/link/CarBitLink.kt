@@ -8,6 +8,8 @@ interface CarCallbacks {
     fun log(line: String)
     /** 车机的介绍，JSON 文本。 */
     fun clientInfo(json: String)
+    /** 车机的蓝牙，JSON 文本；车机请手机连过去。 */
+    fun carBluetooth(json: String)
     /** 车机的查询（定位、网络）；返回 null 表示只回空的确认。 */
     fun answer(command: Int): ByteArray?
     /** 无线连接到达的本机地址是否属于车机的 Wi-Fi 直连。 */

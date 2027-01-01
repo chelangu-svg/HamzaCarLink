@@ -14,6 +14,7 @@ struct Fake { captures: Mutex<Vec<Capture>>, touches: Mutex<Vec<Vec<f32>>>, keys
 impl Host for Fake {
     fn log(&self, _: &str) {}
     fn client_info(&self, json: &str) { lock(&self.info).push(json.into()); }
+    fn car_bluetooth(&self, json: &str) { lock(&self.info).push(json.into()); }
     fn answer(&self, c: i32) -> Option<Vec<u8>> { (c == 0x10750).then(|| br#"{"status":1}"#.to_vec()) }
     fn allowed(&self, _: &str) -> bool { true }
     fn configure(&self, c: &Capture) { lock(&self.captures).push(*c); }
@@ -110,9 +111,11 @@ fn car_requests_get_replies_except_the_silent_ones() {
     assert_eq!((v["phoneModel"].as_str(), v["phoneUUID"].as_str(), v["phoneOsVersion"].as_str()), (Some("A \"B\""), Some("caraalink-A_\"B\""), Some("34")));
     assert_eq!(&out[2][16..], br#"{"status":1}"#);
     assert_eq!(lock(&h.info).len(), 1);
+    c.data(&mut conn, &pxc(0x10400, br#"{"name":"CAR"}"#, 0));
+    assert_eq!((lock(&h.info).last().unwrap().as_str(), le32(lock(&t.out).last().unwrap(), 0)), (r#"{"name":"CAR"}"#, 0x10401));
     c.data(&mut conn, &[1; 40]); // 错位的数据丢掉，之后还能继续
     c.data(&mut conn, &pxc(0x10750, &[], 0));
-    assert_eq!(lock(&t.out).len(), 5);
+    assert_eq!(lock(&t.out).len(), 6);
 }
 
 fn pump(pull: bool) -> (Arc<Fake>, Pump, Arc<Tape>, Stream) {

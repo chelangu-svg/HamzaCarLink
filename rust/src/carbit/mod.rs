@@ -26,6 +26,8 @@ pub trait Host: Send + Sync {
     fn log(&self, line: &str);
     /// 车机的介绍，JSON 文本。
     fn client_info(&self, json: &str);
+    /// 车机的蓝牙，JSON 文本；车机请手机连过去。
+    fn car_bluetooth(&self, json: &str);
     /// 车机的查询（定位、网络）；None 表示只回一个空的确认。
     fn answer(&self, command: i32) -> Option<Vec<u8>>;
     /// 无线连接到达的本机地址是否属于车机的 Wi-Fi 直连。

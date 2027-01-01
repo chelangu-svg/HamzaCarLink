@@ -195,6 +195,10 @@ object AppSettings {
     fun appScale(context: Context): Int = prefs(context).getInt("app_scale", 100)
     fun setAppScale(context: Context, v: Int) = put(context, "app_scale", v)
 
+    /** 车机 [car] 的蓝牙名，由车机自己报告。 */
+    fun carBluetooth(context: Context, car: String): String? = prefs(context).getString("car_bluetooth_$car", null)
+    fun setCarBluetooth(context: Context, car: String, name: String) = put(context, "car_bluetooth_$car", name)
+
     fun rootEnabled(context: Context): Boolean = prefs(context).getBoolean("root_enabled", false)
     fun setRootEnabled(context: Context, on: Boolean) = put(context, "root_enabled", on)
 

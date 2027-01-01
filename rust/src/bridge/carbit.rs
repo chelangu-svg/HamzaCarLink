@@ -11,6 +11,7 @@ static LINKS: Registry<Link> = Registry::new();
 impl Host for Target {
     fn log(&self, line: &str) { self.line("log", line); }
     fn client_info(&self, json: &str) { self.line("clientInfo", json); }
+    fn car_bluetooth(&self, json: &str) { self.line("carBluetooth", json); }
     fn answer(&self, command: i32) -> Option<Vec<u8>> {
         self.call(|e, t| {
             let a: JByteArray = e.call_method(t, "answer", "(I)[B", &[command.into()])?.l()?.into();

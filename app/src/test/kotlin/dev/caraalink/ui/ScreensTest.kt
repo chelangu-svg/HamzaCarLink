@@ -151,6 +151,14 @@ class ScreensTest {
         assertEquals(1, stopped)
     }
 
+    @Test fun `sound on the phone offers the bluetooth settings`() {
+        var opened = 0
+        show(0) { HomeScreen(model(HomeUi("已连接", "小米 CarWith 画面传输中", 4, true)).copy(bluetooth = "CAR-1234"), HomeActions(onBluetooth = { opened++ })) }
+        shot("home-bluetooth")
+        rule.onNodeWithText("CAR-1234").performScrollTo().performClick()
+        assertEquals(1, opened)
+    }
+
     @Test
     fun choosingASettingSavesIt() {
         show(1) { SettingsScreen(0) {} }
