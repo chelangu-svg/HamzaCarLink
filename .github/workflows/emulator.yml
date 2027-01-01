@@ -2,7 +2,7 @@ name: Emulator tests
 
 on:
   push:
-    branches: [main, rust]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 

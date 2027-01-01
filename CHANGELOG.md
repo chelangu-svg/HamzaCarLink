@@ -2,11 +2,14 @@
 
 ## 1.8
 
-- 修复无线 CarPlay 点“开始连接”后立刻失败（1.4.6 到 1.7 都受影响）
-- 修复无线 CarPlay 一直加入不了车机 Wi‑Fi（用 Root 或 Shizuku 免确认时）
-- 亿连、CarLife、CarLink 和 Android Auto 的通信部分改用 Rust，安装包从约 47 MB 减到约 18 MB
+- 亿连、CarLife、CarLink 和 Android Auto 的通信部分改用 Rust，安装包从约 46 MB 减到约 18 MB
 
-## 1.7
+## [1.7.1](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.7.1)
+
+- 修复无线 CarPlay 点“开始连接”后立刻失败（1.4.6 到 1.7 都受影响）
+- 修复无线 CarPlay 通过 Root 或 Shizuku 加入车机 Wi‑Fi 时，没有选中车机热点、一直等到超时
+
+## [1.7](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.7)
 
 - 液态玻璃更通透，并用到更多地方：底部菜单、选择面板、确认框、返回按钮、顶部状态栏和选项滑块
 - 提示消息换成玻璃小胶囊；本机显示加了退出按钮；长页面可以一点回到顶部

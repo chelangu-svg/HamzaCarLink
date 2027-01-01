@@ -1,4 +1,9 @@
 pluginManagement {
+    // AGP 8.5.2 自带的 R8 会把一个很大的协程编成安卓拒绝加载的代码（VerifyError），所以单独指定新版。
+    buildscript {
+        repositories { google(); mavenCentral() }
+        dependencies { classpath("com.android.tools:r8:8.13.25") }
+    }
     repositories {
         google()
         mavenCentral()
