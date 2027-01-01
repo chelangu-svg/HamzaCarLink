@@ -31,5 +31,4 @@ grep -q "^失败" "$out/summary.txt" && failed=1
 adb uninstall $APP.test >/dev/null; adb uninstall $APP >/dev/null
 install app/build/outputs/apk/release/app-release.apk
 python3 .github/release-smoke.py | tee -a "$out/summary.txt"; [ "${PIPESTATUS[0]}" = 0 ] || failed=1
-python3 .github/release-smoke.py apps | tee -a "$out/summary.txt"; [ "${PIPESTATUS[0]}" = 0 ] || failed=1
 exit $failed

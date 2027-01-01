@@ -109,7 +109,7 @@ apply() {
 if [ -z "$T_CACHE" ] && [ -z "$IN_GLOBAL" ]; then
     mkdir -p "$DIR" || die "不能创建 $DIR"
     [ "$0" -ef "$DIR/run.sh" ] || cp "$0" "$DIR/run.sh" || die "不能写入 $DIR"
-    nsenter -t 1 -m -- true || die "这个 Root 不允许切换到系统的挂载空间"
+    why=$(nsenter -t 1 -m -- true 2>&1) || die "这个 Root 不允许切换到系统的挂载空间。$why"
     export IN_GLOBAL=1
     exec nsenter -t 1 -m -- /system/bin/sh "$DIR/run.sh" "$@"
 fi
