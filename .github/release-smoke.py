@@ -31,6 +31,18 @@ def tap(match, last=False, tries=8):
 
 def shot(name): open(f"{OUT}/release-{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
 
+def colours():
+    """替身 CarWith 的画面有红、绿、蓝三大块，返回各占屏幕的百分之几。"""
+    raw = adb("exec-out", "screencap", raw=True)
+    px = raw[16:]
+    n = [0, 0, 0]
+    step = 4 * 37
+    for i in range(0, len(px) - 3, step):
+        rgb = px[i:i + 3]
+        for k in range(3):
+            if rgb[k] > 170 and all(rgb[j] < 90 for j in range(3) if j != k): n[k] += 1
+    return [round(100 * c * step / len(px), 1) for c in n]
+
 def wait_log(what, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -53,7 +65,11 @@ def steps():
     tap(lambda t: t.endswith("▾"), last=True); shot("outputs")
     tap(lambda t: t.startswith("本机显示"))
     tap(lambda t: t == "打开本机显示")
-    wait_log("FakeCarWith: encoding", 40); time.sleep(6)
+    wait_log("FakeCarWith: encoding", 40); time.sleep(3)
+    # 替身 CarWith 的窗口盖在预览上面，先退掉。
+    adb("shell", "input keyevent BACK"); time.sleep(6)
+    seen = colours(); print("画面里红、绿、蓝各占 %", seen)
+    if min(seen) < 2: raise SystemExit("预览里没有 CarWith 的画面")
     shot("carwith")
     w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
     adb("shell", f"input tap {w // 2} {h // 2}")
@@ -68,7 +84,7 @@ try:
 except SystemExit as e:
     print("失败  压缩后的正式包：", e)
     print("界面：", [n[0] for n in nodes()])
-    print(adb("shell", f"tail -n 40 /sdcard/Android/data/{APP}/files/logs/*.log"))
-    print("\n".join(l for l in adb("logcat", "-d").splitlines() if re.search("AndroidRuntime|FATAL|DEBUG  |UnsatisfiedLink|NoSuchMethod|FakeCarWith", l))[-6000:])
+    print(adb("shell", f"cat /sdcard/Android/data/{APP}/files/logs/*.log | tail -n 40"))
+    print("\n".join(l for l in adb("logcat", "-d").splitlines() if re.search("E AndroidRuntime|FATAL|DEBUG  |UnsatisfiedLink|NoSuchMethod|FakeCarWith", l))[-6000:])
     shot("failed"); open(f"{OUT}/release.logcat.txt", "w").write(adb("logcat", "-d"))
     sys.exit(1)
