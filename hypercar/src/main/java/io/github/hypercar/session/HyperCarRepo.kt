@@ -9227,8 +9227,8 @@ object HyperCarRepo {
             "Abort message",
             "libhypercar_core",
             "tombstone",
-            "Process: io.github.hypercar",
-            "ANR in io.github.hypercar",
+            "Process: ${io.github.hypercar.BuildConfig.APPLICATION_ID}",
+            "ANR in ${io.github.hypercar.BuildConfig.APPLICATION_ID}",
         )
         val lines = (dump.out + "\n" + dump.err)
             .lineSequence()
