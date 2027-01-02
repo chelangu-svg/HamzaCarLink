@@ -99,13 +99,6 @@
 | [编译](docs/编译.md) | 自己编译和签名 |
 | [CarBitLink 协议](docs/CarbitLink-Protocol.md) | AA-Bridge 的协议文档（英文） |
 
-## 兄弟软件
-
-| | |
-|---|---|
-| [**HamzaLink**](https://github.com/chelangu-svg/HamzaLink) | 自己做的一套车机界面 |
-| [**HamzaCarLink**](https://github.com/chelangu-svg/HamzaCarLink) | 把手机自带的车联投到车机上 |
-
 ## 反馈
 
 遇到问题，先看[故障排查](docs/使用教程.md#7-故障排查)，再[提交反馈](https://github.com/chelangu-svg/HamzaCarLink/issues/new)，写上手机型号、系统版本和车型。日志里有手机和车机信息，公开前请先检查。
