@@ -1,6 +1,6 @@
 # 更新记录
 
-## 1.9
+## [1.9](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.9)
 
 - 新增“添加投屏应用”：来源为小米 CarWith 且手机有 Root 时，把手机应用直接放到 CarWith 的车机主页，不需要 LSPosed 或 Xposed。移植自 HamzaCarApp 1.9，应用类型和铺满屏幕的改动还没有实车验证
 - Root 移到设置的第一层，保持后台运行、后台打开车联都改成开关，直接显示系统里的实际状态
@@ -12,7 +12,7 @@
 - 亿连：记住车机报来的蓝牙名；允许 Root 后，插线时自动连接已配对的车载蓝牙（待实车确认）
 - 日志记录车载蓝牙的连接和断开
 
-## 1.8
+## [1.8](https://github.com/chelangu-svg/HamzaCarLink/releases/tag/v1.8)
 
 - 亿连、CarLife、CarLink 和 Android Auto 的通信部分改用 Rust，安装包从约 46 MB 减到约 18 MB
 
